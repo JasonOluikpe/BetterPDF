@@ -1,0 +1,287 @@
+QMainWindow {
+    background-color: #222;
+}
+
+QWidget#Window {
+    background: #222;
+}
+
+QWidget#Display {
+    background: #0B0B0F;
+    border-radius: 10px;
+    padding: 0px;
+    margin: 0px;
+}
+
+QWidget#Display[editing="true"] {
+    background: transparent;
+    padding: 0px;
+    margin: 0px;
+}
+
+QSplitter::handle {
+    background: transparent;
+    width: 0px;
+    margin: 0px;
+}
+
+PageCanvas {
+    background: #1A1A1A;
+    border: none;
+    border-radius: 10px;
+}
+
+#WelcomeScreen {
+    background: transparent;
+}
+
+#WelcomeTitle {
+    background: transparent;
+    color: #FFFFFF;
+}
+
+QWidget#FormatBar {
+    background: #252526;
+    border: 1px solid #3C3C3C;
+    border-radius: 8px;
+}
+
+QWidget#FormatBar QComboBox, QWidget#FormatBar QDoubleSpinBox {
+    background: #1A1A1A;
+    color: #DDDDDD;
+    border: 1px solid #3C3C3C;
+    border-radius: 5px;
+    padding: 2px 6px;
+    min-height: 24px;
+    selection-background-color: #0078D7;
+}
+
+QWidget#FormatBar QComboBox:hover, QWidget#FormatBar QDoubleSpinBox:hover {
+    border: 1px solid #555;
+}
+
+QWidget#FormatBar QComboBox:focus, QWidget#FormatBar QDoubleSpinBox:focus {
+    border: 1px solid #0078D7;
+}
+
+QWidget#FormatBar QComboBox::drop-down {
+    border: none;
+    width: 18px;
+}
+
+QWidget#FormatBar QComboBox QAbstractItemView {
+    background: #252526;
+    color: #DDDDDD;
+    border: 1px solid #3C3C3C;
+    selection-background-color: #0078D7;
+    outline: 0;
+}
+
+QWidget#FormatBar QDoubleSpinBox::up-button, QWidget#FormatBar QDoubleSpinBox::down-button {
+    width: 0px;
+}
+
+QLineEdit#Prompt {
+    background: #3C3C3C;
+    color: #CCCCCC;
+    border: 1px solid #0078D7;
+    border-radius: 4px;
+    padding: 5px 8px;
+    selection-background-color: #0078D7;
+}
+
+QMessageBox, QDialog, QInputDialog, QColorDialog, QFileDialog {
+    background: #222;
+    color: #DDDDDD;
+}
+
+QDialog QLabel, QMessageBox QLabel {
+    color: #DDDDDD;
+}
+
+QDialog QLineEdit, QDialog QComboBox, QDialog QSpinBox, QDialog QDoubleSpinBox, QInputDialog QLineEdit {
+    background: #1A1A1A;
+    color: #DDDDDD;
+    border: 1px solid #3C3C3C;
+    border-radius: 5px;
+    padding: 4px 8px;
+    min-height: 22px;
+    selection-background-color: #0078D7;
+}
+
+QDialog QLineEdit:focus, QDialog QComboBox:focus, QDialog QSpinBox:focus {
+    border: 1px solid #0078D7;
+}
+
+QDialog QCheckBox {
+    color: #DDDDDD;
+    spacing: 8px;
+}
+
+QPushButton {
+    background: #2A2A2A;
+    color: #DDDDDD;
+    border: 1px solid #3C3C3C;
+    border-radius: 6px;
+    padding: 6px 16px;
+    min-height: 20px;
+}
+
+QPushButton:hover {
+    background: #333;
+    border: 1px solid #555;
+}
+
+QPushButton:checked {
+    background: #0078D7;
+    border: 1px solid #0078D7;
+    color: white;
+}
+
+QPushButton:default, QPushButton:pressed {
+    background: #0078D7;
+    border: 1px solid #0078D7;
+    color: white;
+}
+
+QToolTip {
+    background: #222;
+    color: white;
+    border: 1px solid #3C3C3C;
+    padding: 3px 6px;
+}
+
+QMenu {
+    background: #252526;
+    color: #DDDDDD;
+    border: 1px solid #3C3C3C;
+    border-radius: 8px;
+    padding: 5px;
+}
+
+QMenu::item {
+    padding: 8px 30px 8px 14px;
+    border-radius: 5px;
+    min-width: 150px;
+}
+
+QMenu::item:selected {
+    background: #0078D7;
+    color: white;
+}
+
+QMenu::item:disabled {
+    color: #6A6A6A;
+}
+
+QMenu::separator {
+    height: 1px;
+    background: #3C3C3C;
+    margin: 5px 8px;
+}
+
+QScrollBar:vertical {
+    background: transparent;
+    width: 14px;
+    margin: 0px;
+}
+
+QScrollBar::handle:vertical {
+    background: #4A4A4A;
+    border-radius: 4px;
+    margin: 2px 3px;
+    min-height: 36px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background: #6A6A6A;
+}
+
+QScrollBar::handle:vertical:pressed {
+    background: #0078D7;
+}
+
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical,
+QScrollBar::add-page:vertical,
+QScrollBar::sub-page:vertical {
+    height: 0px;
+    background: transparent;
+}
+
+QScrollBar:horizontal {
+    background: transparent;
+    height: 14px;
+    margin: 0px;
+}
+
+QScrollBar::handle:horizontal {
+    background: #4A4A4A;
+    border-radius: 4px;
+    margin: 3px 2px;
+    min-width: 36px;
+}
+
+QScrollBar::handle:horizontal:hover {
+    background: #6A6A6A;
+}
+
+QScrollBar::handle:horizontal:pressed {
+    background: #0078D7;
+}
+
+QScrollBar::add-line:horizontal,
+QScrollBar::sub-line:horizontal,
+QScrollBar::add-page:horizontal,
+QScrollBar::sub-page:horizontal {
+    width: 0px;
+    background: transparent;
+}
+
+QLineEdit#FindBar {
+    background: #222;
+    border: 1px solid #3C3C3C;
+    border-radius: 8px;
+    color: white;
+    font-family: '$FIND_FONT';
+    font-size: 16px;
+    padding-left: 12px;
+    selection-background-color: #0078D7;
+}
+
+QLineEdit#FindBar:hover {
+    border: 1px solid #555;
+}
+
+QLineEdit#FindBar:focus {
+    border: 1px solid #0078D7;
+}
+
+QFrame#Sidebar {
+    background: #141414;
+    border-radius: 10px;
+}
+
+QListWidget#Outline, QListWidget#Comments {
+    background: transparent;
+    border: none;
+    outline: 0;
+    color: #DDDDDD;
+    font-family: '$UI_FONT';
+    font-size: 13px;
+}
+
+QListWidget#Outline::item, QListWidget#Comments::item {
+    padding: 6px 10px;
+    border-radius: 5px;
+    margin: 1px 6px;
+}
+
+QListWidget#Outline::item:hover, QListWidget#Comments::item:hover {
+    background: #2A2A2A;
+}
+
+QListWidget#Outline::item:selected, QListWidget#Comments::item:selected {
+    background: #2D2D2D;
+    color: white;
+}

@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.py[cod]
+*$py.class
+
+.venv/
+
+.DS_Store
+Thumbs.db
+
+.nuitka-cache/
+build/
+dist/
+
+test.pdf
