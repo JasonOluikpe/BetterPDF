@@ -1,10 +1,11 @@
 import io
 import math
+import re
 import os
 import statistics
 import tempfile
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional
 
@@ -14,6 +15,9 @@ except ImportError:
     import fitz
 
 from src.layout import Paragraph, layout, write_pieces
+from src import fontlib
+from src.fontlib import raw_family
+from src.identify import Identifier, is_generic, span_xref
 from src.typography import FontResolver, Style, detect_style
 
 
@@ -31,6 +35,7 @@ class TLine:
     runs: list
     baseline: float
     x0: float
+    decos: list = field(default_factory=list)
 
 
 @dataclass
@@ -81,6 +86,7 @@ class PDFDocument:
         self._blocks: dict = {}
         self._words: dict = {}
         self._resolver: Optional[FontResolver] = None
+        self._identifier = None
         self.undo_disabled = False
 
     @property
@@ -140,6 +146,7 @@ class PDFDocument:
         old = self.doc
         self.doc = doc
         self._resolver = None
+        self._identifier = None
         self.touch_all()
         if old is not None:
             try:
@@ -298,7 +305,125 @@ class PDFDocument:
             stripped = basefont.split('+', 1)[1] if len(basefont) > 7 and basefont[6] == '+' else basefont
             mapping.setdefault(stripped, xref)
             mapping.setdefault(basefont, xref)
+            mapping.setdefault(fontlib.normalize(basefont), xref)
         return mapping
+
+    @property
+    def identifier(self):
+        if self._identifier is None:
+            self._identifier = Identifier(self.doc)
+        return self._identifier
+
+    def _content_drawings(self, page):
+        has_annots = False
+        try:
+            has_annots = any(a.type[0] not in (1, 2, 20) for a in page.annots() or [])
+        except Exception:
+            pass
+        if not has_annots:
+            return page.get_drawings()
+        scratch = fitz.open()
+        try:
+            scratch.insert_pdf(self.doc, from_page=page.number, to_page=page.number, links=False, annots=False)
+            return scratch[0].get_drawings()
+        finally:
+            scratch.close()
+
+    def _page_decorations(self, page):
+        found = []
+        try:
+            drawings = self._content_drawings(page)
+        except Exception:
+            return found
+        for d in drawings:
+            r = d.get('rect')
+            if r is None:
+                continue
+            thin = r.height <= 2.6 and r.width >= 3
+            if not thin:
+                continue
+            color = d.get('fill') or d.get('color')
+            found.append((r.x0, r.x1, (r.y0 + r.y1) / 2, color))
+        return found
+
+    def _line_decorations(self, line, spans, decos):
+        marks = {}
+        if not decos:
+            return marks
+        base = line['spans'][0]['origin'][1]
+        size = max(s['size'] for s in line['spans'])
+        chars = [(si, ci, c) for si, span in enumerate(spans) for ci, c in enumerate(span['chars'])]
+        for dx0, dx1, dy, _color in decos:
+            off = dy - base
+            kind = None
+            if 0.03 * size <= off <= 0.30 * size:
+                kind = 'underline'
+            elif -0.42 * size <= off <= -0.15 * size:
+                kind = 'strike'
+            if kind is None:
+                continue
+            covered = [(si, ci, c) for si, ci, c in chars if c['c'].strip() and dx0 - 1.0 <= (c['bbox'][0] + c['bbox'][2]) / 2 <= dx1 + 1.0]
+            if not covered:
+                continue
+            width = max(c['bbox'][2] for _a, _b, c in covered) - min(c['bbox'][0] for _a, _b, c in covered)
+            if (dx1 - dx0) > width + 4 + 0.15 * size:
+                continue
+            for si, ci, c in chars:
+                if dx0 - 1.0 <= (c['bbox'][0] + c['bbox'][2]) / 2 <= dx1 + 1.0:
+                    marks.setdefault((si, ci), set()).add(kind)
+            marks.setdefault('rects', []).append(fitz.Rect(dx0, dy - 1.2, dx1, dy + 1.2))
+        return marks
+
+    def _span_style(self, span, xrefs, index):
+        name = span['font']
+        ident = self.identifier
+        fid = ident.identify(name, span['flags'], index)
+        generic = is_generic(name)
+        if fid is None:
+            return None
+        if generic:
+            xref = 0
+            font = fid.family
+        else:
+            xref = xrefs.get(name, 0) or xrefs.get(fontlib.normalize(name), 0)
+            if not xref:
+                norm = fontlib.normalize(name)
+                xref = next((v for k, v in xrefs.items() if norm and k.startswith(norm)), 0)
+            font = raw_family(name) or fid.family
+        weight = fid.weight
+        return Style(font=font, size=round(span['size'], 2), color=_rgb(span['color']), bold=weight >= 600, italic=fid.italic,
+                     xref=xref, weight=weight, spacing=self._span_spacing(span, fid.face))
+
+    @staticmethod
+    def _span_spacing(span, face):
+        if face is None:
+            return 0.0
+        chars = span.get('chars') or []
+        size = span['size']
+        if size <= 0 or len(chars) < 5:
+            return 0.0
+        try:
+            font = fontlib.font(face)
+            errors = []
+            for a, b in zip(chars, chars[1:]):
+                ch = a['c']
+                if not ch or (ch != ' ' and not font.has_glyph(ord(ch))):
+                    continue
+                observed = (b['origin'][0] - a['origin'][0]) / size
+                errors.append(observed - font.glyph_advance(ord(ch)))
+        except Exception:
+            return 0.0
+        if len(errors) < 4:
+            return 0.0
+        value = statistics.median(errors) * size
+        return round(value, 2) if abs(value) >= 0.15 else 0.0
+
+    def _fallback_style(self, span):
+        flags = span['flags']
+        font = 'Courier' if flags & 8 else ('Times' if flags & 4 else 'Helvetica')
+        bold = bool(flags & 16)
+        return Style(font=font, size=round(span['size'], 2), color=_rgb(span['color']), bold=bold, italic=bool(flags & 2),
+                     xref=0, weight=700 if bold else 400)
 
     def blocks(self, index) -> List[TBlock]:
         cached = self._blocks.get(index)
@@ -307,7 +432,17 @@ class PDFDocument:
         page = self.doc[index]
         rot = page.rotation_matrix
         xrefs = self._font_xrefs(page)
-        data = page.get_text('dict', flags=fitz.TEXT_PRESERVE_WHITESPACE | fitz.TEXT_PRESERVE_LIGATURES | fitz.TEXT_MEDIABOX_CLIP)
+        data = page.get_text('rawdict', flags=fitz.TEXT_PRESERVE_WHITESPACE | fitz.TEXT_PRESERVE_LIGATURES | fitz.TEXT_MEDIABOX_CLIP)
+        generic = set()
+        for block in data['blocks']:
+            if block.get('type') == 0:
+                for line in block['lines']:
+                    for span in line['spans']:
+                        if is_generic(span['font']) and span_xref(span['font']):
+                            generic.add(span_xref(span['font']))
+        if generic:
+            self.identifier.prime(sorted(generic), index)
+        decos = self._page_decorations(page)
         result = []
         for b_index, block in enumerate(data['blocks']):
             if block.get('type') != 0:
@@ -319,35 +454,118 @@ class PDFDocument:
                 view_dir = fitz.Point(dx, dy) * fitz.Matrix(rot.a, rot.b, rot.c, rot.d, 0, 0)
                 if abs(view_dir.y) > 0.02 or view_dir.x < 0:
                     editable = False
-                runs = []
-                for span in line['spans']:
-                    text = span['text']
-                    if not text:
+                spans = [sp for sp in line['spans'] if sp.get('chars')]
+                if not spans:
+                    continue
+                marks = self._line_decorations(line, spans, decos)
+                styles = [self._span_style(sp, xrefs, index) for sp in spans]
+                resolved = [st for st in styles]
+                for k, st in enumerate(resolved):
+                    if st is not None:
                         continue
-                    bold, italic = detect_style(span['font'], span['flags'])
-                    font = span['font']
-                    style = Style(font=font, size=round(span['size'], 2), color=_rgb(span['color']), bold=bold, italic=italic,
-                                  xref=xrefs.get(font, 0))
-                    if runs and runs[-1][1] == style:
-                        runs[-1] = (runs[-1][0] + text, style)
+                    pick = None
+                    blank = not ''.join(c['c'] for c in spans[k]['chars']).strip()
+                    for n in (k - 1, k + 1, k - 2, k + 2):
+                        if 0 <= n < len(styles) and styles[n] is not None:
+                            other = styles[n]
+                            if blank or (abs(other.size - spans[k]['size']) < 0.6 and other.color == _rgb(spans[k]['color'])):
+                                pick = other
+                                break
+                    if pick is None:
+                        resolved[k] = self._fallback_style(spans[k])
+                    elif blank:
+                        resolved[k] = pick
                     else:
-                        runs.append((text, style))
+                        resolved[k] = pick.with_(size=round(spans[k]['size'], 2))
+                runs = []
+                for si, (span, style) in enumerate(zip(spans, resolved)):
+                    for ci, ch in enumerate(span['chars']):
+                        text = ch['c']
+                        if not text:
+                            continue
+                        kinds = marks.get((si, ci), ())
+                        st = style
+                        if kinds:
+                            st = style.with_(underline='underline' in kinds, strike='strike' in kinds)
+                        if runs and runs[-1][1] == st:
+                            runs[-1] = (runs[-1][0] + text, st)
+                        else:
+                            runs.append((text, st))
                 if not runs or not ''.join(t for t, _s in runs).strip():
                     continue
                 origin = fitz.Point(line['spans'][0]['origin']) * rot
                 rect = (fitz.Rect(line['bbox']) * rot).normalize()
-                lines.append(TLine(rect, runs, origin.y, rect.x0))
+                tl = TLine(rect, runs, origin.y, rect.x0)
+                tl.decos = [(fitz.Rect(r) * rot).normalize() for r in marks.get('rects', [])]
+                lines.append(tl)
             if not lines:
                 continue
-            rect = fitz.Rect(lines[0].rect)
+            groups = [[lines[0]]]
             for ln in lines[1:]:
-                rect |= ln.rect
-            tb = TBlock(index, rect, lines, 'left', 0.0, editable, b_index)
-            tb.leading = self._leading(tb)
-            tb.align = self._align(tb)
-            result.append(tb)
+                if self._line_style(groups[-1][-1]).same_face(self._line_style(ln)):
+                    groups[-1].append(ln)
+                else:
+                    groups.append([ln])
+            for group in groups:
+                rect = fitz.Rect(group[0].rect)
+                for ln in group[1:]:
+                    rect |= ln.rect
+                tb = TBlock(index, rect, group, 'left', 0.0, editable, b_index)
+                tb.leading = self._leading(tb)
+                tb.align = self._align(tb)
+                result.append(tb)
+        result = self._join_blocks(result)
         self._blocks[index] = result
         return result
+
+    @staticmethod
+    def _line_style(line):
+        counter = Counter()
+        for text, style in line.runs:
+            counter[style.with_(underline=False, strike=False)] += len(text.strip())
+        if not counter:
+            return Style()
+        return counter.most_common(1)[0][0]
+
+    BULLETS = ('\u2022', '\u25aa', '\u25cf', '\u25e6', '\u25cb', '\u25a0', '\u2023', '\u00b7', '-', '\u2013', '\u2014', '*', '\u2192')
+
+    def _continues(self, a: TBlock, b: TBlock) -> bool:
+        if not (a.editable and b.editable) or a.align != 'left' or b.align not in ('left', 'justify'):
+            return False
+        last, first = a.lines[-1], b.lines[0]
+        sa, sb = a.dominant, b.dominant
+        if not sa.same_face(sb):
+            return False
+        if any(st.underline != sa.underline for ln in (last, first) for _t, st in ln.runs if _t.strip()):
+            return False
+        if abs(last.rect.x0 - first.rect.x0) > 2.0:
+            return False
+        gap = first.baseline - last.baseline
+        size = sa.size
+        if gap < 0.85 * size or gap > 2.6 * size:
+            return False
+        if len(a.lines) > 1 and abs(gap - a.leading) > 0.2 * a.leading:
+            return False
+        head = first.runs[0][0].lstrip()
+        if head[:1] in self.BULLETS or re.match(r'^\d+[.)]\s', head):
+            return False
+        right = max(a.rect.x1, b.rect.x1)
+        word = head.split(' ')[0] if head else ''
+        needed = self.resolver.width(word + ' ', first.runs[0][1]) if word else 0
+        return (right - last.rect.x1) < needed - 0.5
+
+    def _join_blocks(self, blocks):
+        out = []
+        for b in blocks:
+            if out and self._continues(out[-1], b):
+                a = out[-1]
+                a.lines = a.lines + b.lines
+                a.rect = fitz.Rect(a.rect) | fitz.Rect(b.rect)
+                a.leading = self._leading(a)
+                a.align = self._align(a)
+            else:
+                out.append(b)
+        return out
 
     @staticmethod
     def _leading(block):
@@ -538,22 +756,23 @@ class PDFDocument:
         return out
 
     def _annot(self, index, xref):
-        for annot in self.doc[index].annots() or []:
+        page = self.doc[index]
+        for annot in page.annots() or []:
             if annot.xref == xref:
-                return annot
-        return None
+                return page, annot
+        return None, None
 
     def delete_annot(self, index, xref):
-        annot = self._annot(index, xref)
+        page, annot = self._annot(index, xref)
         if annot is None:
             return False
         self.checkpoint()
-        self.doc[index].delete_annot(annot)
+        page.delete_annot(annot)
         self.touch(index)
         return True
 
     def set_annot_content(self, index, xref, text):
-        annot = self._annot(index, xref)
+        page, annot = self._annot(index, xref)
         if annot is None:
             return False
         self.checkpoint()
@@ -670,6 +889,8 @@ class PDFDocument:
         for info in infos:
             if not info.get('xref'):
                 continue
+            if info.get('width', 2) <= 1 and info.get('height', 2) <= 1:
+                continue
             rect = self.to_view_rect(index, info['bbox'])
             if rect.width < 4 or rect.height < 4:
                 continue
@@ -717,6 +938,11 @@ class PDFDocument:
                 band = r
             page.add_redact_annot(self.to_page_rect(index, band), fill=False)
         page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_NONE, text=fitz.PDF_REDACT_TEXT_REMOVE)
+        decorated = [r for line in lines for r in line.decos]
+        if decorated:
+            for r in decorated:
+                page.add_redact_annot(self.to_page_rect(index, fitz.Rect(r.x0 - 0.5, r.y0, r.x1 + 0.5, r.y1)), fill=False)
+            page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED, text=fitz.PDF_REDACT_TEXT_NONE)
 
     def _write(self, index, paragraphs, x0, width, baseline, leading):
         page = self.doc[index]
@@ -736,16 +962,200 @@ class PDFDocument:
             color = tuple(c / 255.0 for c in piece.style.color)
             kwargs = dict(fontname=name, fontsize=piece.style.size, color=color, rotate=rotation % 360)
             if piece.style.bold and not piece.choice.real_bold:
-                kwargs.update(render_mode=2, border_width=max(0.2, piece.style.size * 0.035), fill=color)
+                kwargs.update(render_mode=2, border_width=0.028, fill=color)
             page.insert_text(fitz.Point(piece.x, piece.y), piece.text, **kwargs)
+
+    def _growth(self, block: TBlock, paragraphs, x0, baseline, width, leading):
+        if not paragraphs:
+            return 0.0
+        _pieces, last = layout(paragraphs, self.resolver, x0, width, baseline, leading)
+        new_height = last - baseline
+        old_height = block.lines[-1].baseline - block.lines[0].baseline
+        return max(0.0, new_height - old_height)
+
+    def _flow_elements(self, index, block):
+        page = self.doc[index]
+        own = [fitz.Rect(line.rect) for line in block.lines]
+        found = []
+        for other in self.blocks(index):
+            if other is block:
+                continue
+            for line in other.lines:
+                found.append(fitz.Rect(line.rect))
+        try:
+            for d in self._content_drawings(page):
+                r = fitz.Rect(d['rect'])
+                if r.is_empty and r.width < 0.1 and r.height < 0.1:
+                    continue
+                found.append(r)
+        except Exception:
+            pass
+        try:
+            for info in page.get_image_info():
+                if info.get('width', 2) <= 1 and info.get('height', 2) <= 1:
+                    continue
+                found.append(fitz.Rect(info['bbox']))
+        except Exception:
+            pass
+        for annot in page.annots() or []:
+            found.append(fitz.Rect(annot.rect))
+        for link in page.get_links():
+            found.append(fitz.Rect(link['from']))
+        return found, own
+
+    def _push_down(self, block: TBlock, shift: float):
+        index = block.page
+        page = self.doc[index]
+        if page.rotation != 0 or shift <= 0.5:
+            return False
+        pr = fitz.Rect(page.rect)
+        elements, own = self._flow_elements(index, block)
+        old_bottom = block.rect.y1
+        wide = block.rect.width >= 0.55 * pr.width
+        xr0, xr1 = (pr.x0, pr.x1) if wide else (max(pr.x0, block.rect.x0 - 6), min(pr.x1, block.rect.x1 + 6))
+        pool = []
+        for r in elements:
+            if r.x1 < xr0 or r.x0 > xr1:
+                continue
+            if r.width * r.height > 0.6 * pr.width * pr.height:
+                continue
+            if r.y0 <= block.rect.y0 and r.y1 >= old_bottom:
+                continue
+            if r.y0 >= old_bottom - 1.0:
+                pool.append(r)
+        if not pool:
+            return False
+        first_top = min(r.y0 for r in pool)
+        y_cut = max(old_bottom, min((old_bottom + first_top) / 2.0, first_top - 0.5))
+        footer_top = pr.y1 - max(45.0, 0.07 * pr.height)
+        body = [r for r in pool if r.y0 < footer_top]
+        foot = [r for r in pool if r.y0 >= footer_top]
+        body_bottom = max((r.y1 for r in body), default=y_cut)
+        if foot:
+            limit = min(r.y0 for r in foot)
+            margin = 6.0
+        else:
+            limit = pr.y1
+            margin = min(24.0, max(0.0, pr.y1 - max(r.y1 for r in pool)))
+        available = max(0.0, limit - margin - body_bottom)
+        extra = max(0.0, shift - available)
+        moves = []
+        if foot:
+            if body:
+                c1 = body_bottom + margin / 2.0
+                moves.append((fitz.Rect(xr0, y_cut, xr1, c1), shift))
+                c2 = max(c1, limit - margin / 2.0)
+            else:
+                c2 = y_cut
+            if extra > 0.01:
+                moves.append((fitz.Rect(xr0, c2, xr1, pr.y1), extra))
+        else:
+            moves.append((fitz.Rect(xr0, y_cut, xr1, pr.y1), shift))
+            extra = max(0.0, body_bottom + shift + margin - pr.y1)
+        src = fitz.open()
+        src.insert_pdf(self.doc, from_page=index, to_page=index, links=False, annots=False)
+        region = fitz.Rect(xr0, y_cut, xr1, max(m[0].y1 for m in moves))
+        links = [dict(l) for l in page.get_links() if fitz.Rect(l['from']).y0 >= y_cut - 0.01 and fitz.Rect(l['from']).x1 >= xr0 and fitz.Rect(l['from']).x0 <= xr1]
+        annots = [a for a in (page.annots() or []) if fitz.Rect(a.rect).y0 >= y_cut - 0.01 and fitz.Rect(a.rect).x1 >= xr0 and fitz.Rect(a.rect).x0 <= xr1]
+        widgets = [w for w in (page.widgets() or []) if fitz.Rect(w.rect).y0 >= y_cut - 0.01]
+        shifts = lambda y: shift if y < moves[0][0].y1 else moves[-1][1]
+        for l in links:
+            self._shift_link(page, l, shifts(fitz.Rect(l['from']).y0))
+        for a in annots:
+            self._shift_annot(page, a, shifts(fitz.Rect(a.rect).y0))
+        for w in widgets:
+            try:
+                r = fitz.Rect(w.rect)
+                dy = shifts(r.y0)
+                w.rect = fitz.Rect(r.x0, r.y0 + dy, r.x1, r.y1 + dy)
+                w.update()
+            except Exception:
+                pass
+        page.add_redact_annot(region, fill=False)
+        page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_REMOVE, graphics=fitz.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED, text=fitz.PDF_REDACT_TEXT_REMOVE)
+        resized = False
+        if extra > 0.01:
+            mb = fitz.Rect(page.mediabox)
+            page.set_mediabox(fitz.Rect(mb.x0, mb.y0 - extra, mb.x1, mb.y1))
+            try:
+                self.doc.xref_set_key(page.xref, 'CropBox', 'null')
+            except Exception:
+                pass
+            resized = True
+        for clip, dy in moves:
+            if clip.height <= 0.01:
+                continue
+            target = fitz.Rect(clip.x0, clip.y0 + dy, clip.x1, clip.y1 + dy)
+            page.show_pdf_page(target, src, 0, keep_proportion=False, overlay=True, clip=clip)
+        src.close()
+        return resized
+
+    @staticmethod
+    def _shift_link(page, link, dy):
+        try:
+            r = fitz.Rect(link['from'])
+            link['from'] = fitz.Rect(r.x0, r.y0 + dy, r.x1, r.y1 + dy)
+            page.update_link(link)
+        except Exception:
+            pass
+
+    @staticmethod
+    def _shift_annot(page, annot, dy):
+        try:
+            kind = annot.type[0]
+            r = fitz.Rect(annot.rect)
+            if kind in (8, 9, 10, 11):
+                verts = annot.vertices or []
+                quads = [fitz.Quad(verts[i:i + 4]) for i in range(0, len(verts) - 3, 4)]
+                moved = [fitz.Quad(q.ul + (0, dy), q.ur + (0, dy), q.ll + (0, dy), q.lr + (0, dy)) for q in quads]
+                colors = annot.colors
+                info = annot.info
+                adder = {8: page.add_highlight_annot, 9: page.add_squiggly_annot, 10: page.add_underline_annot, 11: page.add_strikeout_annot}[kind]
+                page.delete_annot(annot)
+                created = adder(quads=moved)
+                if colors.get('stroke'):
+                    created.set_colors(stroke=colors['stroke'])
+                created.set_info(info)
+                created.update()
+            elif kind == 15:
+                strokes = annot.vertices or []
+                colors = annot.colors
+                border = annot.border
+                moved = [[(p[0], p[1] + dy) for p in stroke] for stroke in strokes]
+                page.delete_annot(annot)
+                created = page.add_ink_annot(moved)
+                created.set_colors(stroke=colors.get('stroke'))
+                created.set_border(width=border.get('width', 1))
+                created.update()
+            elif kind == 3:
+                verts = annot.vertices or []
+                colors = annot.colors
+                border = annot.border
+                ends = annot.line_ends
+                page.delete_annot(annot)
+                created = page.add_line_annot(fitz.Point(verts[0][0], verts[0][1] + dy), fitz.Point(verts[1][0], verts[1][1] + dy))
+                created.set_colors(stroke=colors.get('stroke'))
+                created.set_border(width=border.get('width', 1))
+                created.set_line_ends(*ends)
+                created.update()
+            else:
+                annot.set_rect(fitz.Rect(r.x0, r.y0 + dy, r.x1, r.y1 + dy))
+                annot.update()
+        except Exception:
+            pass
 
     def edit_block(self, block: TBlock, paragraphs, x0, baseline, width, leading):
         index = block.page
         self.checkpoint()
+        resized = False
+        shift = self._growth(block, paragraphs, x0, baseline, width, leading)
+        if shift > 0.5:
+            resized = bool(self._push_down(block, shift))
         self._remove_lines(index, block.lines)
         if paragraphs and any(r[0].strip() for p in paragraphs for r in p.runs):
             self._write(index, paragraphs, x0, width, baseline, leading)
         self.touch(index)
+        return resized
 
     def delete_block(self, block: TBlock):
         self.checkpoint()

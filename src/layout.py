@@ -126,9 +126,18 @@ def layout(paragraphs, resolver: FontResolver, x0: float, width: float, baseline
     result = []
     for (text, style, _w), px, py in pieces:
         for segment, choice in resolver.segments(text, style):
-            sw = choice.font.text_length(segment, fontsize=style.size)
-            result.append(Piece(px, py, segment, choice, style, sw))
-            px += sw
+            if style.spacing:
+                for ch, shift in zip(segment, choice.kern_offsets(segment, style.size)):
+                    px += shift
+                    sw = choice.font.text_length(ch, fontsize=style.size)
+                    result.append(Piece(px, py, ch, choice, style, sw))
+                    px += sw + style.spacing
+                continue
+            for chunk, shift in choice.chunks(segment, style.size):
+                px += shift
+                sw = choice.font.text_length(chunk, fontsize=style.size)
+                result.append(Piece(px, py, chunk, choice, style, sw))
+                px += sw
     return result, last_bottom
 
 
@@ -141,7 +150,29 @@ def write_pieces(page, pieces, resolver: FontResolver):
         kwargs = dict(fontname=name, fontsize=piece.style.size, color=color)
         point = fitz.Point(piece.x, piece.y)
         if piece.style.bold and not piece.choice.real_bold:
-            kwargs.update(render_mode=2, border_width=max(0.2, piece.style.size * 0.035), fill=color)
+            kwargs.update(render_mode=2, border_width=0.028, fill=color)
         if piece.style.italic and not piece.choice.real_italic:
             kwargs['morph'] = (point, fitz.Matrix(1, 0, -0.2, 1, 0, 0))
         page.insert_text(point, piece.text, **kwargs)
+    draw_decorations(page, pieces)
+
+
+def draw_decorations(page, pieces):
+    runs = []
+    for piece in pieces:
+        style = piece.style
+        if not (style.underline or style.strike):
+            continue
+        for kind in ('underline', 'strike'):
+            if not getattr(style, kind):
+                continue
+            key = (kind, round(piece.y, 2), style.size, style.color)
+            if runs and runs[-1][0] == key and piece.x - runs[-1][2] < style.size * 0.6:
+                runs[-1][2] = piece.x + piece.width
+            else:
+                runs.append([key, piece.x, piece.x + piece.width])
+    for (kind, y, size, rgb), x0, x1 in runs:
+        thickness = max(0.4, size * 0.055)
+        color = tuple(c / 255.0 for c in rgb)
+        line_y = y + size * 0.13 if kind == 'underline' else y - size * 0.29
+        page.draw_rect(fitz.Rect(x0, line_y - thickness / 2, x1, line_y + thickness / 2), color=None, fill=color)

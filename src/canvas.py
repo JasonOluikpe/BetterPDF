@@ -810,8 +810,11 @@ class PageCanvas(QAbstractScrollArea):
                 page = result[1].page
             elif kind == 'edit':
                 _k, block, paragraphs, x0, baseline, width, leading = result
-                self.doc.edit_block(block, paragraphs, x0, baseline, width, leading)
+                resized = self.doc.edit_block(block, paragraphs, x0, baseline, width, leading)
                 page = block.page
+                if resized:
+                    self.structure_changed()
+                    return
             else:
                 _k, page, paragraphs, x0, baseline, width, leading = result
                 self.doc.add_text(page, paragraphs, x0, baseline, width, leading)

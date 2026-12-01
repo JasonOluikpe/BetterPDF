@@ -1,9 +1,5 @@
-import os
 import re
-import sys
-import threading
 from dataclasses import dataclass, replace
-from pathlib import Path
 from typing import Optional
 
 try:
@@ -11,15 +7,17 @@ try:
 except ImportError:
     import fitz
 
+from src import fontlib
+from src.kerning import kerner_for
+from src.fontlib import family_key, normalize, parse_italic, parse_weight, start as start_font_scan
 
-STYLE_WORDS = ('bolditalic', 'boldoblique', 'semibold', 'demibold', 'bold', 'italic', 'oblique', 'regular', 'roman', 'normal', 'book', 'medium', 'black', 'heavy')
 BASE14 = {
     ('helv', False, False): 'helv', ('helv', True, False): 'hebo', ('helv', False, True): 'heit', ('helv', True, True): 'hebi',
     ('tiro', False, False): 'tiro', ('tiro', True, False): 'tibo', ('tiro', False, True): 'tiit', ('tiro', True, True): 'tibi',
     ('cour', False, False): 'cour', ('cour', True, False): 'cobo', ('cour', False, True): 'coit', ('cour', True, True): 'cobi',
 }
-SERIF_HINTS = ('times', 'serif', 'georgia', 'garamond', 'palatino', 'bookman', 'cambria', 'minion', 'baskerville', 'didot', 'century', 'song', 'mincho', 'roman')
-MONO_HINTS = ('courier', 'mono', 'consolas', 'menlo', 'monaco', 'typewriter', 'lucida console', 'cascadia', 'code', 'fixed')
+SERIF_HINTS = fontlib.SERIF_HINTS
+MONO_HINTS = fontlib.MONO_HINTS
 SANS_OVERRIDES = ('sans', 'arial', 'helvet', 'calibri', 'verdana', 'tahoma', 'segoe', 'roboto')
 
 
@@ -31,28 +29,31 @@ class Style:
     bold: bool = False
     italic: bool = False
     xref: int = 0
+    weight: int = 0
+    underline: bool = False
+    strike: bool = False
+    spacing: float = 0.0
 
     def with_(self, **changes):
+        if 'weight' in changes and 'bold' not in changes:
+            changes['bold'] = changes['weight'] >= 600
+        if 'bold' in changes and 'weight' not in changes:
+            changes['weight'] = 700 if changes['bold'] else 400
         return replace(self, **changes)
 
+    @property
+    def eff_weight(self) -> int:
+        return self.weight or (700 if self.bold else 400)
 
-def normalize(name: str) -> str:
-    name = name.split('+', 1)[1] if re.match(r'^[A-Z]{6}\+', name) else name
-    return re.sub(r'[\s_\-,]+', '', name).lower()
-
-
-def family_key(name: str) -> str:
-    key = normalize(name)
-    for word in STYLE_WORDS:
-        key = key.replace(word, '')
-    key = re.sub(r'(psmt|mt|ps)$', '', key)
-    return key
+    def same_face(self, other) -> bool:
+        return (family_key(self.font) == family_key(other.font) and self.eff_weight == other.eff_weight
+                and self.italic == other.italic and abs(self.size - other.size) < 0.31 and self.color == other.color)
 
 
 def detect_style(name: str, flags: int):
-    lowered = normalize(name)
-    bold = bool(flags & 16) or 'bold' in lowered or 'black' in lowered or 'heavy' in lowered
-    italic = bool(flags & 2) or 'italic' in lowered or 'oblique' in lowered
+    weight = parse_weight(name)
+    bold = bool(flags & 16) or weight >= 600
+    italic = bool(flags & 2) or parse_italic(name)
     return bold, italic
 
 
@@ -71,67 +72,9 @@ def base14_name(name: str, bold: bool, italic: bool) -> str:
     return BASE14[(base14_family(name), bold, italic)]
 
 
-_index: dict = {}
-_index_ready = threading.Event()
-_index_started = False
-
-
-def _font_dirs():
-    dirs = []
-    if sys.platform == 'win32':
-        dirs.append(Path(os.environ.get('WINDIR', 'C:/Windows')) / 'Fonts')
-        local = os.environ.get('LOCALAPPDATA')
-        if local:
-            dirs.append(Path(local) / 'Microsoft' / 'Windows' / 'Fonts')
-    elif sys.platform == 'darwin':
-        dirs += [Path('/System/Library/Fonts'), Path('/Library/Fonts'), Path.home() / 'Library' / 'Fonts']
-    else:
-        dirs += [Path('/usr/share/fonts'), Path('/usr/local/share/fonts'), Path.home() / '.fonts', Path.home() / '.local/share/fonts']
-    return [d for d in dirs if d.is_dir()]
-
-
-def _scan():
-    found = {}
-    for folder in _font_dirs():
-        for root, _dirs, files in os.walk(folder):
-            for filename in files:
-                if not filename.lower().endswith(('.ttf', '.otf')):
-                    continue
-                path = os.path.join(root, filename)
-                try:
-                    name = fitz.Font(fontfile=path).name
-                except Exception:
-                    continue
-                if not name:
-                    continue
-                bold, italic = detect_style(name, 0)
-                stem = Path(filename.lower()).stem
-                if not bold and stem.endswith(('bd', 'bold', 'bi', 'z')) and 'bold' in normalize(name):
-                    bold = True
-                found.setdefault((family_key(name), bold, italic), path)
-    _index.update(found)
-    _index_ready.set()
-
-
-def start_font_scan():
-    global _index_started
-    if _index_started:
-        return
-    _index_started = True
-    threading.Thread(target=_scan, daemon=True).start()
-
-
 def system_font_path(name: str, bold: bool, italic: bool) -> Optional[str]:
-    if not _index_started:
-        start_font_scan()
-    if not _index_ready.is_set():
-        _index_ready.wait(timeout=3.0)
-    key = family_key(name)
-    for candidate in ((key, bold, italic), (key, bold, False), (key, False, italic), (key, False, False)):
-        path = _index.get(candidate)
-        if path:
-            return path
-    return None
+    face = fontlib.find(name, 700 if bold else 400, italic)
+    return face.path if face else None
 
 
 @dataclass
@@ -142,6 +85,38 @@ class FontChoice:
     file: Optional[str] = None
     real_bold: bool = True
     real_italic: bool = True
+    weight: int = 400
+    italic: bool = False
+    kern: object = None
+
+    def kern_offsets(self, text: str, size: float):
+        if self.kern is None or len(text) < 2:
+            return [0.0] * len(text)
+        out = [0.0]
+        for a, b in zip(text, text[1:]):
+            out.append(self.kern.pair(a, b) * size)
+        return out
+
+    def length(self, text: str, size: float) -> float:
+        total = self.font.text_length(text, fontsize=size)
+        if self.kern is not None:
+            total += sum(self.kern_offsets(text, size))
+        return total
+
+    def chunks(self, text: str, size: float):
+        offsets = self.kern_offsets(text, size)
+        out = []
+        current = ''
+        pending = 0.0
+        for ch, off in zip(text, offsets):
+            if current and abs(off) > 0.004:
+                out.append((current, pending))
+                current = ''
+                pending = off
+            current += ch
+        if current:
+            out.append((current, pending))
+        return out
 
 
 class FontResolver:
@@ -158,27 +133,28 @@ class FontResolver:
             return self._embedded[xref]
         choice = None
         try:
-            _name, ext, _kind, buffer = self.doc.extract_font(xref)
+            name, ext, _kind, buffer = self.doc.extract_font(xref)
             if buffer and ext in ('ttf', 'otf', 'cff', 'pfa', 'pfb'):
                 font = fitz.Font(fontbuffer=buffer)
-                choice = FontChoice(f'E{xref}', font, buffer=bytes(buffer))
+                choice = FontChoice(f'E{xref}', font, buffer=bytes(buffer), weight=parse_weight(name or font.name or ''),
+                                    italic=parse_italic(name or font.name or ''))
         except Exception:
             choice = None
         self._embedded[xref] = choice
         return choice
 
-    def system(self, name: str, bold: bool, italic: bool):
-        key = (family_key(name), bold, italic)
+    def system(self, name: str, weight: int, italic: bool):
+        key = (family_key(name), weight, italic)
         if key in self._system:
             return self._system[key]
         choice = None
-        path = system_font_path(name, bold, italic)
-        if path:
+        face = fontlib.find(name, weight, italic)
+        if face is not None:
             try:
-                font = fitz.Font(fontfile=path)
-                detected_bold, detected_italic = detect_style(font.name, 0)
-                choice = FontChoice(f'S{abs(hash(path)) % 10**8}', font, file=path,
-                                    real_bold=(not bold) or detected_bold, real_italic=(not italic) or detected_italic)
+                choice = FontChoice(f'S{abs(hash(face.path)) % 10**8}', fontlib.font(face), file=face.path,
+                                    real_bold=abs(face.weight - weight) <= 100 or weight < 600,
+                                    real_italic=face.italic == italic or not italic, weight=face.weight, italic=face.italic,
+                                    kern=kerner_for(face.path))
             except Exception:
                 choice = None
         self._system[key] = choice
@@ -192,14 +168,16 @@ class FontResolver:
 
     def chain(self, style: Style):
         out = []
+        weight = style.eff_weight
         emb = self.embedded(style.xref)
-        if emb is not None:
+        if emb is not None and abs(emb.weight - weight) < 100 and emb.italic == style.italic:
             out.append(emb)
-        sys_choice = self.system(style.font, style.bold, style.italic)
+        sys_choice = self.system(style.font, weight, style.italic)
         if sys_choice is not None:
             out.append(sys_choice)
-        out.append(self.base(style.font, style.bold, style.italic))
-        out.append(self.base('Helvetica', style.bold, style.italic))
+        bold = weight >= 600
+        out.append(self.base(style.font, bold, style.italic))
+        out.append(self.base('Helvetica', bold, style.italic))
         return out
 
     def segments(self, text: str, style: Style):
@@ -232,5 +210,5 @@ class FontResolver:
     def width(self, text: str, style: Style) -> float:
         total = 0.0
         for segment, choice in self.segments(text, style):
-            total += choice.font.text_length(segment, fontsize=style.size)
-        return total
+            total += choice.length(segment, style.size)
+        return total + style.spacing * len(text)

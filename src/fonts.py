@@ -5,7 +5,7 @@ from PyQt5.QtWidgets import QApplication
 
 from src.paths import resource_path
 
-FALLBACK_FAMILIES = ('Inconsolata', 'Menlo', 'DejaVu Sans Mono', 'Cascadia Mono', 'Courier New')
+FALLBACK_FAMILIES = ('Menlo', 'Cascadia Mono', 'Consolas', 'Courier New')
 _editor_family = None
 
 

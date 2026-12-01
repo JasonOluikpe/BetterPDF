@@ -9,7 +9,7 @@ __pycache__/
 Thumbs.db
 
 .nuitka-cache/
-build/
+.nuitka-tmp/
 dist/
 
 test.pdf

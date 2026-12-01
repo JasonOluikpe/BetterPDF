@@ -29,7 +29,7 @@ def supported(path) -> bool:
 
 
 def soffice_path():
-    for name in ('soffice', 'libreoffice'):
+    for name in ('soffice',):
         found = shutil.which(name)
         if found:
             return found

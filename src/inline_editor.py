@@ -5,6 +5,7 @@ from PyQt5.QtGui import QColor, QFont, QFontDatabase, QPainter, QPen, QTextBlock
 from PyQt5.QtWidgets import QAbstractButton, QApplication, QComboBox, QDoubleSpinBox, QHBoxLayout, QTextEdit, QWidget
 
 from src import animation as anim
+from src import fontlib
 from src.fonts import installed_families
 from src.icons import draw_icon
 from src.layout import Paragraph
@@ -14,9 +15,9 @@ from src.typography import Style, base14_family
 STYLE_ID = 0x100001
 ALIGNMENTS = {'left': Qt.AlignLeft, 'center': Qt.AlignHCenter, 'right': Qt.AlignRight, 'justify': Qt.AlignJustify}
 SAFE_FAMILIES = {
-    'cour': ('Courier New', 'Courier', 'Liberation Mono', 'DejaVu Sans Mono', 'Menlo'),
-    'tiro': ('Times New Roman', 'Times', 'Liberation Serif', 'DejaVu Serif', 'Georgia'),
-    'helv': ('Arial', 'Helvetica', 'Helvetica Neue', 'Liberation Sans', 'DejaVu Sans', 'Segoe UI'),
+    'cour': ('Courier New', 'Courier', 'Menlo', 'Consolas'),
+    'tiro': ('Times New Roman', 'Times', 'Georgia'),
+    'helv': ('Arial', 'Helvetica Neue', 'Helvetica', 'Segoe UI'),
 }
 
 
@@ -24,30 +25,72 @@ def _norm(text):
     return ''.join(ch for ch in text.lower() if ch.isalnum())
 
 
+QT_WEIGHTS = ((100, 0), (200, 12), (300, 25), (400, 50), (500, 57), (600, 63), (700, 75), (800, 81), (900, 87))
+
+
+def css_to_qt(weight: int) -> int:
+    return min(QT_WEIGHTS, key=lambda t: abs(t[0] - weight))[1]
+
+
 class QtFonts:
     def __init__(self, pdf):
         self.pdf = pdf
         self.embedded = {}
-        self.installed = {_norm(f): f for f in installed_families()}
+        self.registered = {}
+        self.unique = {}
+        self.installed = {_norm(f): f for f in installed_families() if not f.startswith('BPDF ')}
+
+    def register(self, face):
+        if face.path in self.registered:
+            return self.registered[face.path]
+        family = None
+        font_id = QFontDatabase.addApplicationFontFromData(fontlib.qt_bytes(face))
+        if font_id != -1:
+            families = QFontDatabase.applicationFontFamilies(font_id)
+            if families and families[0] in set(QFontDatabase().families()):
+                family = families[0]
+                self.unique[family] = face
+        self.registered[face.path] = family
+        return family
+
+    def embedded_family(self, xref):
+        if xref in self.embedded:
+            return self.embedded[xref]
+        family = None
+        choice = self.pdf.resolver.embedded(xref)
+        if choice is not None and choice.buffer:
+            font_id = QFontDatabase.addApplicationFontFromData(choice.buffer)
+            if font_id != -1:
+                families = QFontDatabase.applicationFontFamilies(font_id)
+                if families:
+                    family = families[0]
+        self.embedded[xref] = family
+        return family
+
+    def spec(self, style: Style):
+        weight = style.eff_weight
+        face = fontlib.find(style.font, weight, style.italic)
+        if face is not None and face.bundled:
+            family = self.register(face)
+            if family:
+                return family, 50, False
+        elif face is not None:
+            installed = self.installed.get(_norm(face.family))
+            if installed:
+                return installed, css_to_qt(face.weight), face.italic
+        if style.xref:
+            choice = self.pdf.resolver.embedded(style.xref)
+            family = self.embedded_family(style.xref)
+            if family and choice is not None and abs(choice.weight - weight) < 100 and choice.italic == style.italic:
+                return family, css_to_qt(choice.weight), choice.italic
+        return self.match(style.font), css_to_qt(weight), style.italic
+
+    def display_name(self, name: str) -> str:
+        installed = self.installed.get(_norm(name))
+        return installed or name
 
     def family_for(self, style: Style) -> str:
-        if style.xref:
-            if style.xref in self.embedded:
-                if self.embedded[style.xref]:
-                    return self.embedded[style.xref]
-            else:
-                choice = self.pdf.resolver.embedded(style.xref)
-                family = None
-                if choice is not None and choice.buffer:
-                    font_id = QFontDatabase.addApplicationFontFromData(choice.buffer)
-                    if font_id != -1:
-                        families = QFontDatabase.applicationFontFamilies(font_id)
-                        if families:
-                            family = families[0]
-                self.embedded[style.xref] = family
-                if family:
-                    return family
-        return self.match(style.font)
+        return self.spec(style)[0]
 
     def match(self, name: str) -> str:
         key = _norm(name.split('+', 1)[-1])
@@ -62,10 +105,31 @@ class QtFonts:
                     best = (norm, family)
         if best:
             return best[1]
-        for candidate in SAFE_FAMILIES[base14_family(name)]:
+        for candidate in SAFE_FAMILIES[base14_family(name)] + SAFE_FAMILIES['helv']:
             if _norm(candidate) in self.installed:
                 return self.installed[_norm(candidate)]
-        return QFont().family()
+        return QApplication.font().family()
+
+    def family_list(self, used):
+        names = {}
+        for name in used:
+            names.setdefault(fontlib.family_key(name), name)
+        for name in fontlib.families():
+            names.setdefault(fontlib.family_key(name), name)
+        for name in self.installed.values():
+            names.setdefault(fontlib.family_key(name), name)
+        head = [names[fontlib.family_key(n)] for n in used if fontlib.family_key(n) in names]
+        seen = set()
+        out = []
+        for n in head:
+            if n not in seen:
+                seen.add(n)
+                out.append(n)
+        for n in sorted(names.values(), key=str.lower):
+            if n not in seen:
+                seen.add(n)
+                out.append(n)
+        return out
 
 
 class ToggleButton(QAbstractButton):
@@ -138,6 +202,8 @@ class FormatBar(QWidget):
     sizePicked = pyqtSignal(float)
     boldToggled = pyqtSignal(bool)
     italicToggled = pyqtSignal(bool)
+    underlineToggled = pyqtSignal(bool)
+    strikeToggled = pyqtSignal(bool)
     colorPicked = pyqtSignal(QColor)
     alignPicked = pyqtSignal(str)
 
@@ -152,7 +218,7 @@ class FormatBar(QWidget):
         layout.setContentsMargins(8, 6, 8, 6)
         layout.setSpacing(5)
         self.font_box = QComboBox()
-        self.font_box.setFixedWidth(150)
+        self.font_box.setFixedWidth(170)
         self.font_box.setMaxVisibleItems(14)
         self.font_box.addItems(families)
         self.font_box.setFocusPolicy(Qt.NoFocus)
@@ -169,8 +235,14 @@ class FormatBar(QWidget):
         self.italic = ToggleButton('italic', 'Italic  Ctrl+I')
         self.bold.clicked.connect(lambda: self.boldToggled.emit(self.bold.isChecked()))
         self.italic.clicked.connect(lambda: self.italicToggled.emit(self.italic.isChecked()))
+        self.underline = ToggleButton('underline', 'Underline  Ctrl+U')
+        self.strike = ToggleButton('strike', 'Strikethrough')
+        self.underline.clicked.connect(lambda: self.underlineToggled.emit(self.underline.isChecked()))
+        self.strike.clicked.connect(lambda: self.strikeToggled.emit(self.strike.isChecked()))
         layout.addWidget(self.bold)
         layout.addWidget(self.italic)
+        layout.addWidget(self.underline)
+        layout.addWidget(self.strike)
         self.swatch = Swatch()
         self.swatch.clicked.connect(self._pick_color)
         layout.addWidget(self.swatch)
@@ -195,7 +267,7 @@ class FormatBar(QWidget):
         self.swatch.set_color(color)
         self.colorPicked.emit(color)
 
-    def sync(self, family: str, size: float, bold: bool, italic: bool, color: QColor, align: str):
+    def sync(self, family: str, size: float, bold: bool, italic: bool, color: QColor, align: str, underline: bool = False, strike: bool = False):
         self._silent = True
         index = self.font_box.findText(family)
         if index < 0:
@@ -205,6 +277,8 @@ class FormatBar(QWidget):
         self.size_box.setValue(size)
         self.bold.setChecked(bold)
         self.italic.setChecked(italic)
+        self.underline.setChecked(underline)
+        self.strike.setChecked(strike)
         self.swatch.set_color(color)
         for name, button in self.aligns.items():
             button.setChecked(name == align)
@@ -213,6 +287,7 @@ class FormatBar(QWidget):
 
 class InlineEditor(QTextEdit):
     finished = pyqtSignal()
+    shortcut = pyqtSignal(str)
 
     def __init__(self, parent, background: QColor, pad: int):
         super().__init__(parent)
@@ -239,6 +314,11 @@ class InlineEditor(QTextEdit):
         if event.key() == Qt.Key_Escape:
             self.finished.emit()
             return
+        if event.modifiers() & (Qt.ControlModifier | Qt.MetaModifier) and not event.modifiers() & Qt.ShiftModifier:
+            name = {Qt.Key_B: 'bold', Qt.Key_I: 'italic', Qt.Key_U: 'underline'}.get(event.key())
+            if name:
+                self.shortcut.emit(name)
+                return
         super().keyPressEvent(event)
 
 
@@ -287,7 +367,6 @@ class TextSession(QObject):
         self.zoom = canvas.zoom
         self.fonts = canvas.qt_fonts
         self.styles = []
-        self.family_styles = {}
         self.finished = False
         self.offset = QPointF(0, 0)
         view_w, _view_h = self.pdf.view_size(page)
@@ -311,7 +390,7 @@ class TextSession(QObject):
                 else:
                     width = max(x1 - x0 + 4, view_w - self.margin - x0)
             else:
-                width = max(width or 0, x1 - x0)
+                width = max(width or 0, x1 - x0) + 1.0
             self.x0 = x0
             self.width = width
         else:
@@ -332,17 +411,18 @@ class TextSession(QObject):
         self.layout_ready = False
         self._build_document(paragraphs)
         self.editor.finished.connect(self.commit)
-        families = installed_families()
         used = []
-        for s in self.styles:
-            fam = self.fonts.family_for(s)
-            if fam and fam not in used:
-                used.append(fam)
-        self.bar = FormatBar(canvas.viewport(), used + [f for f in families if f not in used])
+        for st in self.styles:
+            if st.font not in used:
+                used.append(st.font)
+        self.bar = FormatBar(canvas.viewport(), self.fonts.family_list(used))
         self.bar.familyPicked.connect(self._family)
         self.bar.sizePicked.connect(self._size)
         self.bar.boldToggled.connect(self._bold)
         self.bar.italicToggled.connect(self._italic)
+        self.bar.underlineToggled.connect(self._underline)
+        self.bar.strikeToggled.connect(self._strike)
+        self.editor.shortcut.connect(self._shortcut)
         self.bar.colorPicked.connect(self._color)
         self.bar.alignPicked.connect(self._align)
         self.grip = Grip(canvas.viewport())
@@ -395,12 +475,17 @@ class TextSession(QObject):
 
     def _char_format(self, style: Style) -> QTextCharFormat:
         fmt = QTextCharFormat()
-        family = self.fonts.family_for(style)
-        self.family_styles.setdefault(family, style)
+        family, weight, italic = self.fonts.spec(style)
         font = QFont(family)
         font.setPointSizeF(self._pt(style.size))
-        font.setBold(style.bold)
-        font.setItalic(style.italic)
+        font.setWeight(weight)
+        font.setItalic(italic)
+        font.setUnderline(style.underline)
+        font.setStrikeOut(style.strike)
+        font.setKerning(True)
+        if style.spacing:
+            font.setLetterSpacing(QFont.AbsoluteSpacing, style.spacing * self.zoom)
+        font.setHintingPreference(QFont.PreferNoHinting)
         fmt.setFont(font)
         fmt.setForeground(QColor(*style.color))
         fmt.setProperty(STYLE_ID, self._style_index(style))
@@ -471,46 +556,79 @@ class TextSession(QObject):
         self.editor.setTextCursor(self.editor.cursorForPosition(local))
 
     def _sync_bar(self):
-        fmt = self.editor.textCursor().charFormat()
-        font = fmt.font()
-        size = font.pointSizeF() * self.editor.logicalDpiY() / 72.0 / self.zoom if font.pointSizeF() > 0 else self.base_style.size
+        style = self._style_of(self.editor.textCursor().charFormat())
         align = 'left'
         current = self.editor.alignment()
         for name, flag in ALIGNMENTS.items():
             if current & flag:
                 align = name
                 break
-        color = fmt.foreground().color() if fmt.foreground().style() != Qt.NoBrush else QColor(*self.base_style.color)
-        self.bar.sync(font.family(), round(size, 1), font.bold(), font.italic(), color, align)
+        self.bar.sync(self.fonts.display_name(style.font), round(style.size, 1), style.eff_weight >= 600, style.italic, QColor(*style.color), align,
+                      style.underline, style.strike)
 
-    def _merge(self, fmt: QTextCharFormat):
-        self.editor.mergeCurrentCharFormat(fmt)
+    def _restyle(self, change):
+        cursor = self.editor.textCursor()
+        doc = self.editor.document()
+        if not cursor.hasSelection():
+            style = self._style_of(cursor.charFormat())
+            self.editor.mergeCurrentCharFormat(self._char_format(change(style)))
+            self.editor.setFocus()
+            self._sync_bar()
+            return
+        start, end = cursor.selectionStart(), cursor.selectionEnd()
+        jobs = []
+        block = doc.findBlock(start)
+        while block.isValid() and block.position() < end:
+            it = block.begin()
+            while not it.atEnd():
+                fragment = it.fragment()
+                if fragment.isValid():
+                    a = max(fragment.position(), start)
+                    b = min(fragment.position() + fragment.length(), end)
+                    if a < b:
+                        jobs.append((a, b, change(self._style_of(fragment.charFormat()))))
+                it += 1
+            block = block.next()
+        cursor.beginEditBlock()
+        for a, b, style in jobs:
+            edit = QTextCursor(doc)
+            edit.setPosition(a)
+            edit.setPosition(b, QTextCursor.KeepAnchor)
+            edit.mergeCharFormat(self._char_format(style))
+        cursor.endEditBlock()
         self.editor.setFocus()
+        self._sync_bar()
 
     def _family(self, family: str):
-        fmt = QTextCharFormat()
-        fmt.setFontFamily(family)
-        self._merge(fmt)
+        self._restyle(lambda s: s.with_(font=family, xref=0))
 
     def _size(self, value: float):
-        fmt = QTextCharFormat()
-        fmt.setFontPointSize(self._pt(value))
-        self._merge(fmt)
+        self._restyle(lambda s: s.with_(size=round(value, 2)))
 
     def _bold(self, on: bool):
-        fmt = QTextCharFormat()
-        fmt.setFontWeight(QFont.Bold if on else QFont.Normal)
-        self._merge(fmt)
+        self._restyle(lambda s: s.with_(weight=700 if on else 400))
 
     def _italic(self, on: bool):
-        fmt = QTextCharFormat()
-        fmt.setFontItalic(on)
-        self._merge(fmt)
+        self._restyle(lambda s: s.with_(italic=on))
+
+    def _underline(self, on: bool):
+        self._restyle(lambda s: s.with_(underline=on))
+
+    def _strike(self, on: bool):
+        self._restyle(lambda s: s.with_(strike=on))
+
+    def _shortcut(self, name: str):
+        current = self._style_of(self.editor.textCursor().charFormat())
+        if name == 'bold':
+            self._bold(current.eff_weight < 600)
+        elif name == 'italic':
+            self._italic(not current.italic)
+        elif name == 'underline':
+            self._underline(not current.underline)
 
     def _color(self, color: QColor):
-        fmt = QTextCharFormat()
-        fmt.setForeground(color)
-        self._merge(fmt)
+        rgb = (color.red(), color.green(), color.blue())
+        self._restyle(lambda s: s.with_(color=rgb))
 
     def _align(self, name: str):
         self.editor.setAlignment(ALIGNMENTS[name])
@@ -558,24 +676,10 @@ class TextSession(QObject):
         return paragraphs
 
     def _style_of(self, fmt: QTextCharFormat) -> Style:
-        font = fmt.font()
-        family = font.family()
-        base = None
         index = fmt.property(STYLE_ID)
         if isinstance(index, int) and 0 <= index < len(self.styles):
-            base = self.styles[index]
-        known = self.family_styles.get(family)
-        if known is not None and (base is None or self.fonts.family_for(base) != family):
-            base = known
-        size = font.pointSizeF() * self.editor.logicalDpiY() / 72.0 / self.zoom if font.pointSizeF() > 0 else self.base_style.size
-        size = round(size, 1)
-        color = fmt.foreground().color()
-        rgb = (color.red(), color.green(), color.blue())
-        bold = font.weight() >= QFont.DemiBold
-        italic = font.italic()
-        if base is not None and self.fonts.family_for(base) == family:
-            return base.with_(size=size, color=rgb, bold=bold, italic=italic)
-        return Style(font=family, size=size, color=rgb, bold=bold, italic=italic, xref=0)
+            return self.styles[index]
+        return self.base_style
 
     def commit(self):
         if self.finished:

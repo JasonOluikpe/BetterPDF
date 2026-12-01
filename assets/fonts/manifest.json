@@ -1,0 +1,1122 @@
+[
+ {
+  "file": "Roboto-100.ttf",
+  "family": "Roboto",
+  "weight": 100,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Roboto Thin"
+ },
+ {
+  "file": "Roboto-300.ttf",
+  "family": "Roboto",
+  "weight": 300,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Roboto Light"
+ },
+ {
+  "file": "Roboto-400.ttf",
+  "family": "Roboto",
+  "weight": 400,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Roboto Regular"
+ },
+ {
+  "file": "Roboto-500.ttf",
+  "family": "Roboto",
+  "weight": 500,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Roboto Medium"
+ },
+ {
+  "file": "Roboto-600.ttf",
+  "family": "Roboto",
+  "weight": 600,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Roboto SemiBold"
+ },
+ {
+  "file": "Roboto-700.ttf",
+  "family": "Roboto",
+  "weight": 700,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Roboto Bold"
+ },
+ {
+  "file": "Roboto-800.ttf",
+  "family": "Roboto",
+  "weight": 800,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Roboto ExtraBold"
+ },
+ {
+  "file": "Roboto-900.ttf",
+  "family": "Roboto",
+  "weight": 900,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Roboto Black"
+ },
+ {
+  "file": "Roboto-100i.ttf",
+  "family": "Roboto",
+  "weight": 100,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Roboto Thin Italic"
+ },
+ {
+  "file": "Roboto-300i.ttf",
+  "family": "Roboto",
+  "weight": 300,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Roboto Light Italic"
+ },
+ {
+  "file": "Roboto-400i.ttf",
+  "family": "Roboto",
+  "weight": 400,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Roboto Italic"
+ },
+ {
+  "file": "Roboto-500i.ttf",
+  "family": "Roboto",
+  "weight": 500,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Roboto Medium Italic"
+ },
+ {
+  "file": "Roboto-600i.ttf",
+  "family": "Roboto",
+  "weight": 600,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Roboto SemiBold Italic"
+ },
+ {
+  "file": "Roboto-700i.ttf",
+  "family": "Roboto",
+  "weight": 700,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Roboto Bold Italic"
+ },
+ {
+  "file": "Roboto-800i.ttf",
+  "family": "Roboto",
+  "weight": 800,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Roboto ExtraBold Italic"
+ },
+ {
+  "file": "Roboto-900i.ttf",
+  "family": "Roboto",
+  "weight": 900,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Roboto Black Italic"
+ },
+ {
+  "file": "OpenSans-300.ttf",
+  "family": "Open Sans",
+  "weight": 300,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Open Sans Light"
+ },
+ {
+  "file": "OpenSans-400.ttf",
+  "family": "Open Sans",
+  "weight": 400,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Open Sans Regular"
+ },
+ {
+  "file": "OpenSans-500.ttf",
+  "family": "Open Sans",
+  "weight": 500,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Open Sans Medium"
+ },
+ {
+  "file": "OpenSans-600.ttf",
+  "family": "Open Sans",
+  "weight": 600,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Open Sans SemiBold"
+ },
+ {
+  "file": "OpenSans-700.ttf",
+  "family": "Open Sans",
+  "weight": 700,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Open Sans Bold"
+ },
+ {
+  "file": "OpenSans-800.ttf",
+  "family": "Open Sans",
+  "weight": 800,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Open Sans ExtraBold"
+ },
+ {
+  "file": "OpenSans-300i.ttf",
+  "family": "Open Sans",
+  "weight": 300,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Open Sans Light Italic"
+ },
+ {
+  "file": "OpenSans-400i.ttf",
+  "family": "Open Sans",
+  "weight": 400,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Open Sans Italic"
+ },
+ {
+  "file": "OpenSans-500i.ttf",
+  "family": "Open Sans",
+  "weight": 500,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Open Sans Medium Italic"
+ },
+ {
+  "file": "OpenSans-600i.ttf",
+  "family": "Open Sans",
+  "weight": 600,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Open Sans SemiBold Italic"
+ },
+ {
+  "file": "OpenSans-700i.ttf",
+  "family": "Open Sans",
+  "weight": 700,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Open Sans Bold Italic"
+ },
+ {
+  "file": "OpenSans-800i.ttf",
+  "family": "Open Sans",
+  "weight": 800,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Open Sans ExtraBold Italic"
+ },
+ {
+  "file": "Montserrat-100.ttf",
+  "family": "Montserrat",
+  "weight": 100,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Montserrat Thin"
+ },
+ {
+  "file": "Montserrat-200.ttf",
+  "family": "Montserrat",
+  "weight": 200,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Montserrat ExtraLight"
+ },
+ {
+  "file": "Montserrat-300.ttf",
+  "family": "Montserrat",
+  "weight": 300,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Montserrat Light"
+ },
+ {
+  "file": "Montserrat-400.ttf",
+  "family": "Montserrat",
+  "weight": 400,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Montserrat Regular"
+ },
+ {
+  "file": "Montserrat-500.ttf",
+  "family": "Montserrat",
+  "weight": 500,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Montserrat Medium"
+ },
+ {
+  "file": "Montserrat-600.ttf",
+  "family": "Montserrat",
+  "weight": 600,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Montserrat SemiBold"
+ },
+ {
+  "file": "Montserrat-700.ttf",
+  "family": "Montserrat",
+  "weight": 700,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Montserrat Bold"
+ },
+ {
+  "file": "Montserrat-800.ttf",
+  "family": "Montserrat",
+  "weight": 800,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Montserrat ExtraBold"
+ },
+ {
+  "file": "Montserrat-900.ttf",
+  "family": "Montserrat",
+  "weight": 900,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Montserrat Black"
+ },
+ {
+  "file": "Montserrat-100i.ttf",
+  "family": "Montserrat",
+  "weight": 100,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Montserrat Thin Italic"
+ },
+ {
+  "file": "Montserrat-200i.ttf",
+  "family": "Montserrat",
+  "weight": 200,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Montserrat ExtraLight Italic"
+ },
+ {
+  "file": "Montserrat-300i.ttf",
+  "family": "Montserrat",
+  "weight": 300,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Montserrat Light Italic"
+ },
+ {
+  "file": "Montserrat-400i.ttf",
+  "family": "Montserrat",
+  "weight": 400,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Montserrat Italic"
+ },
+ {
+  "file": "Montserrat-500i.ttf",
+  "family": "Montserrat",
+  "weight": 500,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Montserrat Medium Italic"
+ },
+ {
+  "file": "Montserrat-600i.ttf",
+  "family": "Montserrat",
+  "weight": 600,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Montserrat SemiBold Italic"
+ },
+ {
+  "file": "Montserrat-700i.ttf",
+  "family": "Montserrat",
+  "weight": 700,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Montserrat Bold Italic"
+ },
+ {
+  "file": "Montserrat-800i.ttf",
+  "family": "Montserrat",
+  "weight": 800,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Montserrat ExtraBold Italic"
+ },
+ {
+  "file": "Montserrat-900i.ttf",
+  "family": "Montserrat",
+  "weight": 900,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Montserrat Black Italic"
+ },
+ {
+  "file": "SourceSans3-200.ttf",
+  "family": "Source Sans 3",
+  "weight": 200,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Source Sans 3 ExtraLight"
+ },
+ {
+  "file": "SourceSans3-300.ttf",
+  "family": "Source Sans 3",
+  "weight": 300,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Source Sans 3 Light"
+ },
+ {
+  "file": "SourceSans3-400.ttf",
+  "family": "Source Sans 3",
+  "weight": 400,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Source Sans 3 Regular"
+ },
+ {
+  "file": "SourceSans3-600.ttf",
+  "family": "Source Sans 3",
+  "weight": 600,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Source Sans 3 SemiBold"
+ },
+ {
+  "file": "SourceSans3-700.ttf",
+  "family": "Source Sans 3",
+  "weight": 700,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Source Sans 3 Bold"
+ },
+ {
+  "file": "SourceSans3-900.ttf",
+  "family": "Source Sans 3",
+  "weight": 900,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Source Sans 3 Black"
+ },
+ {
+  "file": "SourceSans3-200i.ttf",
+  "family": "Source Sans 3",
+  "weight": 200,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Source Sans 3 ExtraLight Italic"
+ },
+ {
+  "file": "SourceSans3-300i.ttf",
+  "family": "Source Sans 3",
+  "weight": 300,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Source Sans 3 Light Italic"
+ },
+ {
+  "file": "SourceSans3-400i.ttf",
+  "family": "Source Sans 3",
+  "weight": 400,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Source Sans 3 Italic"
+ },
+ {
+  "file": "SourceSans3-600i.ttf",
+  "family": "Source Sans 3",
+  "weight": 600,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Source Sans 3 SemiBold Italic"
+ },
+ {
+  "file": "SourceSans3-700i.ttf",
+  "family": "Source Sans 3",
+  "weight": 700,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Source Sans 3 Bold Italic"
+ },
+ {
+  "file": "SourceSans3-900i.ttf",
+  "family": "Source Sans 3",
+  "weight": 900,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Source Sans 3 Black Italic"
+ },
+ {
+  "file": "DMSans-300.ttf",
+  "family": "DM Sans",
+  "weight": 300,
+  "italic": false,
+  "kind": "sans",
+  "qt": "DM Sans Light"
+ },
+ {
+  "file": "DMSans-400.ttf",
+  "family": "DM Sans",
+  "weight": 400,
+  "italic": false,
+  "kind": "sans",
+  "qt": "DM Sans Regular"
+ },
+ {
+  "file": "DMSans-500.ttf",
+  "family": "DM Sans",
+  "weight": 500,
+  "italic": false,
+  "kind": "sans",
+  "qt": "DM Sans Medium"
+ },
+ {
+  "file": "DMSans-600.ttf",
+  "family": "DM Sans",
+  "weight": 600,
+  "italic": false,
+  "kind": "sans",
+  "qt": "DM Sans SemiBold"
+ },
+ {
+  "file": "DMSans-700.ttf",
+  "family": "DM Sans",
+  "weight": 700,
+  "italic": false,
+  "kind": "sans",
+  "qt": "DM Sans Bold"
+ },
+ {
+  "file": "DMSans-300i.ttf",
+  "family": "DM Sans",
+  "weight": 300,
+  "italic": true,
+  "kind": "sans",
+  "qt": "DM Sans Light Italic"
+ },
+ {
+  "file": "DMSans-400i.ttf",
+  "family": "DM Sans",
+  "weight": 400,
+  "italic": true,
+  "kind": "sans",
+  "qt": "DM Sans Italic"
+ },
+ {
+  "file": "DMSans-500i.ttf",
+  "family": "DM Sans",
+  "weight": 500,
+  "italic": true,
+  "kind": "sans",
+  "qt": "DM Sans Medium Italic"
+ },
+ {
+  "file": "DMSans-600i.ttf",
+  "family": "DM Sans",
+  "weight": 600,
+  "italic": true,
+  "kind": "sans",
+  "qt": "DM Sans SemiBold Italic"
+ },
+ {
+  "file": "DMSans-700i.ttf",
+  "family": "DM Sans",
+  "weight": 700,
+  "italic": true,
+  "kind": "sans",
+  "qt": "DM Sans Bold Italic"
+ },
+ {
+  "file": "Bitter-300.ttf",
+  "family": "Bitter",
+  "weight": 300,
+  "italic": false,
+  "kind": "serif",
+  "qt": "Bitter Light"
+ },
+ {
+  "file": "Bitter-400.ttf",
+  "family": "Bitter",
+  "weight": 400,
+  "italic": false,
+  "kind": "serif",
+  "qt": "Bitter Regular"
+ },
+ {
+  "file": "Bitter-500.ttf",
+  "family": "Bitter",
+  "weight": 500,
+  "italic": false,
+  "kind": "serif",
+  "qt": "Bitter Medium"
+ },
+ {
+  "file": "Bitter-600.ttf",
+  "family": "Bitter",
+  "weight": 600,
+  "italic": false,
+  "kind": "serif",
+  "qt": "Bitter SemiBold"
+ },
+ {
+  "file": "Bitter-700.ttf",
+  "family": "Bitter",
+  "weight": 700,
+  "italic": false,
+  "kind": "serif",
+  "qt": "Bitter Bold"
+ },
+ {
+  "file": "Bitter-800.ttf",
+  "family": "Bitter",
+  "weight": 800,
+  "italic": false,
+  "kind": "serif",
+  "qt": "Bitter ExtraBold"
+ },
+ {
+  "file": "Bitter-300i.ttf",
+  "family": "Bitter",
+  "weight": 300,
+  "italic": true,
+  "kind": "serif",
+  "qt": "Bitter Light Italic"
+ },
+ {
+  "file": "Bitter-400i.ttf",
+  "family": "Bitter",
+  "weight": 400,
+  "italic": true,
+  "kind": "serif",
+  "qt": "Bitter Italic"
+ },
+ {
+  "file": "Bitter-500i.ttf",
+  "family": "Bitter",
+  "weight": 500,
+  "italic": true,
+  "kind": "serif",
+  "qt": "Bitter Medium Italic"
+ },
+ {
+  "file": "Bitter-600i.ttf",
+  "family": "Bitter",
+  "weight": 600,
+  "italic": true,
+  "kind": "serif",
+  "qt": "Bitter SemiBold Italic"
+ },
+ {
+  "file": "Bitter-700i.ttf",
+  "family": "Bitter",
+  "weight": 700,
+  "italic": true,
+  "kind": "serif",
+  "qt": "Bitter Bold Italic"
+ },
+ {
+  "file": "Bitter-800i.ttf",
+  "family": "Bitter",
+  "weight": 800,
+  "italic": true,
+  "kind": "serif",
+  "qt": "Bitter ExtraBold Italic"
+ },
+ {
+  "file": "Gelasio-400.ttf",
+  "family": "Gelasio",
+  "weight": 400,
+  "italic": false,
+  "kind": "serif",
+  "qt": "Gelasio Regular"
+ },
+ {
+  "file": "Gelasio-500.ttf",
+  "family": "Gelasio",
+  "weight": 500,
+  "italic": false,
+  "kind": "serif",
+  "qt": "Gelasio Medium"
+ },
+ {
+  "file": "Gelasio-600.ttf",
+  "family": "Gelasio",
+  "weight": 600,
+  "italic": false,
+  "kind": "serif",
+  "qt": "Gelasio SemiBold"
+ },
+ {
+  "file": "Gelasio-700.ttf",
+  "family": "Gelasio",
+  "weight": 700,
+  "italic": false,
+  "kind": "serif",
+  "qt": "Gelasio Bold"
+ },
+ {
+  "file": "Gelasio-400i.ttf",
+  "family": "Gelasio",
+  "weight": 400,
+  "italic": true,
+  "kind": "serif",
+  "qt": "Gelasio Italic"
+ },
+ {
+  "file": "Gelasio-500i.ttf",
+  "family": "Gelasio",
+  "weight": 500,
+  "italic": true,
+  "kind": "serif",
+  "qt": "Gelasio Medium Italic"
+ },
+ {
+  "file": "Gelasio-600i.ttf",
+  "family": "Gelasio",
+  "weight": 600,
+  "italic": true,
+  "kind": "serif",
+  "qt": "Gelasio SemiBold Italic"
+ },
+ {
+  "file": "Gelasio-700i.ttf",
+  "family": "Gelasio",
+  "weight": 700,
+  "italic": true,
+  "kind": "serif",
+  "qt": "Gelasio Bold Italic"
+ },
+ {
+  "file": "Lora-400.ttf",
+  "family": "Lora",
+  "weight": 400,
+  "italic": false,
+  "kind": "serif",
+  "qt": "Lora Regular"
+ },
+ {
+  "file": "Lora-500.ttf",
+  "family": "Lora",
+  "weight": 500,
+  "italic": false,
+  "kind": "serif",
+  "qt": "Lora Medium"
+ },
+ {
+  "file": "Lora-600.ttf",
+  "family": "Lora",
+  "weight": 600,
+  "italic": false,
+  "kind": "serif",
+  "qt": "Lora SemiBold"
+ },
+ {
+  "file": "Lora-700.ttf",
+  "family": "Lora",
+  "weight": 700,
+  "italic": false,
+  "kind": "serif",
+  "qt": "Lora Bold"
+ },
+ {
+  "file": "Lora-400i.ttf",
+  "family": "Lora",
+  "weight": 400,
+  "italic": true,
+  "kind": "serif",
+  "qt": "Lora Italic"
+ },
+ {
+  "file": "Lora-500i.ttf",
+  "family": "Lora",
+  "weight": 500,
+  "italic": true,
+  "kind": "serif",
+  "qt": "Lora Medium Italic"
+ },
+ {
+  "file": "Lora-600i.ttf",
+  "family": "Lora",
+  "weight": 600,
+  "italic": true,
+  "kind": "serif",
+  "qt": "Lora SemiBold Italic"
+ },
+ {
+  "file": "Lora-700i.ttf",
+  "family": "Lora",
+  "weight": 700,
+  "italic": true,
+  "kind": "serif",
+  "qt": "Lora Bold Italic"
+ },
+ {
+  "file": "Inter-300.otf",
+  "family": "Inter",
+  "weight": 300,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Inter Light"
+ },
+ {
+  "file": "Inter-300i.otf",
+  "family": "Inter",
+  "weight": 300,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Inter Light Italic"
+ },
+ {
+  "file": "Inter-400.otf",
+  "family": "Inter",
+  "weight": 400,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Inter Regular"
+ },
+ {
+  "file": "Inter-400i.otf",
+  "family": "Inter",
+  "weight": 400,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Inter Italic"
+ },
+ {
+  "file": "Inter-500.otf",
+  "family": "Inter",
+  "weight": 500,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Inter Medium"
+ },
+ {
+  "file": "Inter-500i.otf",
+  "family": "Inter",
+  "weight": 500,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Inter Medium Italic"
+ },
+ {
+  "file": "Inter-600.otf",
+  "family": "Inter",
+  "weight": 600,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Inter SemiBold"
+ },
+ {
+  "file": "Inter-600i.otf",
+  "family": "Inter",
+  "weight": 600,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Inter SemiBold Italic"
+ },
+ {
+  "file": "Inter-700.otf",
+  "family": "Inter",
+  "weight": 700,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Inter Bold"
+ },
+ {
+  "file": "Inter-700i.otf",
+  "family": "Inter",
+  "weight": 700,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Inter Bold Italic"
+ },
+ {
+  "file": "Inter-800.otf",
+  "family": "Inter",
+  "weight": 800,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Inter ExtraBold"
+ },
+ {
+  "file": "Inter-800i.otf",
+  "family": "Inter",
+  "weight": 800,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Inter ExtraBold Italic"
+ },
+ {
+  "file": "Inter-900.otf",
+  "family": "Inter",
+  "weight": 900,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Inter Black"
+ },
+ {
+  "file": "Inter-900i.otf",
+  "family": "Inter",
+  "weight": 900,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Inter Black Italic"
+ },
+ {
+  "file": "FiraSans-300.ttf",
+  "family": "Fira Sans",
+  "weight": 300,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Fira Sans Light"
+ },
+ {
+  "file": "FiraSans-300i.ttf",
+  "family": "Fira Sans",
+  "weight": 300,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Fira Sans Light Italic"
+ },
+ {
+  "file": "FiraSans-400.ttf",
+  "family": "Fira Sans",
+  "weight": 400,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Fira Sans Regular"
+ },
+ {
+  "file": "FiraSans-400i.ttf",
+  "family": "Fira Sans",
+  "weight": 400,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Fira Sans Italic"
+ },
+ {
+  "file": "FiraSans-500.ttf",
+  "family": "Fira Sans",
+  "weight": 500,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Fira Sans Medium"
+ },
+ {
+  "file": "FiraSans-500i.ttf",
+  "family": "Fira Sans",
+  "weight": 500,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Fira Sans Medium Italic"
+ },
+ {
+  "file": "FiraSans-600.ttf",
+  "family": "Fira Sans",
+  "weight": 600,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Fira Sans SemiBold"
+ },
+ {
+  "file": "FiraSans-600i.ttf",
+  "family": "Fira Sans",
+  "weight": 600,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Fira Sans SemiBold Italic"
+ },
+ {
+  "file": "FiraSans-700.ttf",
+  "family": "Fira Sans",
+  "weight": 700,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Fira Sans Bold"
+ },
+ {
+  "file": "FiraSans-700i.ttf",
+  "family": "Fira Sans",
+  "weight": 700,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Fira Sans Bold Italic"
+ },
+ {
+  "file": "FiraSans-800.ttf",
+  "family": "Fira Sans",
+  "weight": 800,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Fira Sans ExtraBold"
+ },
+ {
+  "file": "FiraSans-800i.ttf",
+  "family": "Fira Sans",
+  "weight": 800,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Fira Sans ExtraBold Italic"
+ },
+ {
+  "file": "FiraSans-900.ttf",
+  "family": "Fira Sans",
+  "weight": 900,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Fira Sans Black"
+ },
+ {
+  "file": "FiraSans-900i.ttf",
+  "family": "Fira Sans",
+  "weight": 900,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Fira Sans Black Italic"
+ },
+ {
+  "file": "Poppins-300.ttf",
+  "family": "Poppins",
+  "weight": 300,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Poppins Light"
+ },
+ {
+  "file": "Poppins-300i.ttf",
+  "family": "Poppins",
+  "weight": 300,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Poppins Light Italic"
+ },
+ {
+  "file": "Poppins-400.ttf",
+  "family": "Poppins",
+  "weight": 400,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Poppins Regular"
+ },
+ {
+  "file": "Poppins-400i.ttf",
+  "family": "Poppins",
+  "weight": 400,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Poppins Italic"
+ },
+ {
+  "file": "Poppins-500.ttf",
+  "family": "Poppins",
+  "weight": 500,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Poppins Medium"
+ },
+ {
+  "file": "Poppins-500i.ttf",
+  "family": "Poppins",
+  "weight": 500,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Poppins Medium Italic"
+ },
+ {
+  "file": "Poppins-700.ttf",
+  "family": "Poppins",
+  "weight": 700,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Poppins Bold"
+ },
+ {
+  "file": "Poppins-700i.ttf",
+  "family": "Poppins",
+  "weight": 700,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Poppins Bold Italic"
+ },
+ {
+  "file": "Carlito-400.ttf",
+  "family": "Carlito",
+  "weight": 400,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Carlito Regular"
+ },
+ {
+  "file": "Carlito-400i.ttf",
+  "family": "Carlito",
+  "weight": 400,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Carlito Italic"
+ },
+ {
+  "file": "Carlito-700.ttf",
+  "family": "Carlito",
+  "weight": 700,
+  "italic": false,
+  "kind": "sans",
+  "qt": "Carlito Bold"
+ },
+ {
+  "file": "Carlito-700i.ttf",
+  "family": "Carlito",
+  "weight": 700,
+  "italic": true,
+  "kind": "sans",
+  "qt": "Carlito Bold Italic"
+ },
+ {
+  "file": "Caladea-400.ttf",
+  "family": "Caladea",
+  "weight": 400,
+  "italic": false,
+  "kind": "serif",
+  "qt": "Caladea Regular"
+ },
+ {
+  "file": "Caladea-400i.ttf",
+  "family": "Caladea",
+  "weight": 400,
+  "italic": true,
+  "kind": "serif",
+  "qt": "Caladea Italic"
+ },
+ {
+  "file": "Caladea-700.ttf",
+  "family": "Caladea",
+  "weight": 700,
+  "italic": false,
+  "kind": "serif",
+  "qt": "Caladea Bold"
+ },
+ {
+  "file": "Caladea-700i.ttf",
+  "family": "Caladea",
+  "weight": 700,
+  "italic": true,
+  "kind": "serif",
+  "qt": "Caladea Bold Italic"
+ }
+]
