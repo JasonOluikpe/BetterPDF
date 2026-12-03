@@ -8,7 +8,7 @@ from pathlib import Path
 
 APP_NAME = 'BetterPDF'
 EXECUTABLE_NAME = 'BetterPDF'
-VERSION = 'v1.0.0'
+VERSION = 'v1.0'
 
 MACOS = sys.platform == 'darwin'
 WINDOWS = sys.platform == 'win32'
