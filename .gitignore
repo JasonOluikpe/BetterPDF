@@ -8,8 +8,7 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
-.nuitka-cache/
-.nuitka-tmp/
+.build-tmp/
 dist/
 
 test.pdf

@@ -1,5 +1,8 @@
 # Better PDF
-PDF editor
+A PDF editor that does two things: edit and split.
+
+- **Edit** text, images and signatures; highlight, comment, draw and add shapes; redact; crop; and rotate, reorder, duplicate, delete or add blank pages.
+- **Split** a document into one file per page range. Run *Split Document* and type ranges such as `1-3, 4-10`.
 
 ## Getting Started
 Install the dependencies

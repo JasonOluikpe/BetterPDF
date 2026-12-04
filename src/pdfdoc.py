@@ -1,5 +1,3 @@
-import io
-import math
 import re
 import os
 import statistics
@@ -23,6 +21,34 @@ from src.typography import FontResolver, Style, detect_style
 
 MAX_UNDO = 30
 MAX_UNDO_BYTES = 500 * 1024 * 1024
+PAGE_RANGE = re.compile(r'(\d+)(?:\s*-\s*(\d+))?')
+FORM_SETTINGS = ('DA', 'DR', 'Q', 'NeedAppearances', 'SigFlags')
+
+
+def parse_ranges(text, count):
+    """'1-3, 5' as zero-based (first, last) pairs, or None unless every part is a page range of the document."""
+    ranges = []
+    for part in filter(None, (piece.strip() for piece in text.split(','))):
+        match = PAGE_RANGE.fullmatch(part)
+        if match is None:
+            return None
+        first, last = int(match[1]), int(match[2] or match[1])
+        if not 1 <= first <= last <= count:
+            return None
+        if (first - 1, last - 1) not in ranges:
+            ranges.append((first - 1, last - 1))
+    return ranges or None
+
+
+def format_ranges(pages):
+    """Zero-based page numbers written the way parse_ranges reads them: [0, 1, 2, 4] is '1-3, 5'."""
+    runs = []
+    for page in sorted(set(pages)):
+        if runs and page == runs[-1][1] + 1:
+            runs[-1][1] = page
+        else:
+            runs.append([page, page])
+    return ', '.join(str(a + 1) if a == b else f'{a + 1}-{b + 1}' for a, b in runs)
 
 
 class PDFError(Exception):
@@ -222,34 +248,38 @@ class PDFDocument:
         options.update(kwargs)
         return self.doc.tobytes(**options)
 
-    def save(self, path=None, **kwargs):
-        target = Path(path) if path else self.path
-        if target is None:
-            raise PDFError('No path to save to')
-        if self.password and 'encryption' not in kwargs:
-            kwargs.update(encryption=fitz.PDF_ENCRYPT_AES_256, user_pw=self.password, owner_pw=self.password)
-        data = self.to_bytes(**kwargs)
-        fd, temp = tempfile.mkstemp(dir=str(target.parent), prefix='.better-pdf-', suffix='.tmp')
+    def _encryption(self):
+        if not self.password:
+            return {}
+        return dict(encryption=fitz.PDF_ENCRYPT_AES_256, user_pw=self.password, owner_pw=self.password)
+
+    @staticmethod
+    def _write_file(target: Path, data: bytes):
+        """Replace `target` in one step, so a failed write never leaves half a file."""
+        temp = None
         try:
+            fd, temp = tempfile.mkstemp(dir=str(target.parent), prefix='.better-pdf-', suffix='.tmp')
             with os.fdopen(fd, 'wb') as handle:
                 handle.write(data)
             os.replace(temp, target)
         except OSError as error:
-            try:
-                os.unlink(temp)
-            except OSError:
-                pass
+            if temp is not None:
+                try:
+                    os.unlink(temp)
+                except OSError:
+                    pass
             raise PDFError(str(error))
+
+    def save(self, path=None, **kwargs):
+        target = Path(path) if path else self.path
+        if target is None:
+            raise PDFError('No path to save to')
+        if 'encryption' not in kwargs:
+            kwargs.update(self._encryption())
+        self._write_file(target, self.to_bytes(**kwargs))
         self.path = target
         self.modified = False
         return target
-
-    def save_copy(self, path, **kwargs):
-        data = self.to_bytes(**kwargs)
-        try:
-            Path(path).write_bytes(data)
-        except OSError as error:
-            raise PDFError(str(error))
 
     def close(self):
         if self.doc is not None:
@@ -1209,25 +1239,88 @@ class PDFDocument:
         self.touch_all()
         return after + 1
 
-    def extract(self, indices, path):
-        out = fitz.open()
-        for i in sorted(indices):
-            out.insert_pdf(self.doc, from_page=i, to_page=i)
-        out.save(str(path), garbage=3, deflate=True)
-        out.close()
+    def split_range(self, first, last, path):
+        """Write pages first..last (zero-based, inclusive) to their own PDF, leaving this document as it is."""
+        part = fitz.open(stream=self.doc.tobytes(garbage=0, deflate=False), filetype='pdf')
+        try:
+            catalog = part.pdf_catalog()
+            settings = {}
+            for key in FORM_SETTINGS:
+                kind, value = part.xref_get_key(catalog, f'AcroForm/{key}')
+                if kind != 'null':
+                    settings[key] = fitz.get_pdf_str(value) if kind == 'string' else value
+            self._prune_bookmarks(part, first, last)
+            part.select(list(range(first, last + 1)))
+            self._restore_form(part, settings)
+            self._write_file(Path(path), part.tobytes(garbage=3, deflate=True, **self._encryption()))
+        finally:
+            part.close()
 
-    def merge(self, source_bytes, at=None, password=''):
-        other = fitz.open(stream=source_bytes, filetype='pdf')
-        if other.needs_pass and not other.authenticate(password):
-            other.close()
-            raise PDFError('password')
-        self.checkpoint()
-        start = self.page_count() if at is None else at
-        count = other.page_count
-        self.doc.insert_pdf(other, start_at=start)
-        other.close()
-        self.touch_all()
-        return start, count
+    @staticmethod
+    def _prune_bookmarks(doc, first, last):
+        """Keep the bookmarks that lead into pages first..last, moving them up past removed parents.
+
+        select() alone loses those. The entries are relinked, not rewritten, so each lands where it did.
+        """
+        kind, value = doc.xref_get_key(doc.pdf_catalog(), 'Outlines')
+        if kind != 'xref':
+            return
+        root = int(value.split()[0])
+        children = {root: []}
+        above = []  # (original level, xref) of the kept bookmarks that enclose the current one
+        for level, _title, page, target in doc.get_toc(simple=False):
+            while above and above[-1][0] >= level:
+                above.pop()
+            if first <= page - 1 <= last:
+                xref = target['xref']
+                children[above[-1][1] if above else root].append(xref)
+                children[xref] = []
+                above.append((level, xref))
+
+        def put(xref, key, other):
+            doc.xref_set_key(xref, key, f'{other} 0 R' if other else 'null')
+
+        def link(parent):
+            """Chain up the children of `parent`; returns how many rows they take when it is open."""
+            kids = children[parent]
+            rows = 0
+            for before, xref, after in zip([None] + kids, kids, kids[1:] + [None]):
+                put(xref, 'Parent', parent)
+                put(xref, 'Prev', before)
+                put(xref, 'Next', after)
+                closed = doc.xref_get_key(xref, 'Count')[1].startswith('-')
+                below = link(xref)
+                doc.xref_set_key(xref, 'Count', str(-below if closed else below) if below else 'null')
+                rows += 1 if closed else 1 + below
+            put(parent, 'First', kids[0] if kids else None)
+            put(parent, 'Last', kids[-1] if kids else None)
+            return rows
+
+        rows = link(root)
+        if rows:
+            doc.xref_set_key(root, 'Count', str(rows))
+        else:
+            doc.xref_set_key(doc.pdf_catalog(), 'Outlines', 'null')
+
+    @staticmethod
+    def _restore_form(doc, settings):
+        """select() drops the list of form fields, without which other apps no longer let them be filled in."""
+        fields = []
+        for page in doc:
+            for widget in page.widgets():
+                xref = widget.xref
+                kind, value = doc.xref_get_key(xref, 'Parent')
+                while kind == 'xref':
+                    xref = int(value.split()[0])
+                    kind, value = doc.xref_get_key(xref, 'Parent')
+                if xref not in fields:
+                    fields.append(xref)
+        if not fields:
+            return
+        catalog = doc.pdf_catalog()
+        doc.xref_set_key(catalog, 'AcroForm/Fields', '[' + ' '.join(f'{x} 0 R' for x in fields) + ']')
+        for key, value in settings.items():
+            doc.xref_set_key(catalog, f'AcroForm/{key}', value)
 
     def crop(self, index, view_rect):
         page = self.doc[index]
@@ -1244,138 +1337,11 @@ class PDFDocument:
         page.set_cropbox(page.mediabox)
         self.touch_all()
 
-    def add_page_numbers(self, template='{n}', position='bottom-center', start=1, size=10, margin=28):
-        self.checkpoint()
-        count = self.page_count()
-        resolver = self.resolver
-        style = Style(font='Helvetica', size=float(size), color=(60, 60, 60))
-        for i in range(count):
-            width, height = self.view_size(i)
-            text = template.replace('{n}', str(i + start)).replace('{total}', str(count + start - 1))
-            tw = resolver.width(text, style)
-            vert, horiz = position.split('-')
-            y = height - margin + size * 0.3 if vert == 'bottom' else margin + size * 0.7
-            x = {'left': margin, 'center': (width - tw) / 2, 'right': width - margin - tw}[horiz]
-            self._write(i, [Paragraph(runs=[(text, style)])], x, tw + 4, y, size * 1.2)
-            self.touch(i)
-
-    def add_watermark(self, text, opacity=0.18, color=(0.5, 0.5, 0.5), angle=45):
-        self.checkpoint()
-        font = fitz.Font('hebo')
-        unit = font.text_length(text, fontsize=1.0) or 1.0
-        radians = math.radians(angle)
-        for i, page in enumerate(self.doc):
-            view = page.rect
-            rotation = page.rotation
-            derot = page.derotation_matrix
-            linear = fitz.Matrix(derot.a, derot.b, derot.c, derot.d, 0, 0)
-            diagonal = math.hypot(view.width, view.height)
-            size = max(18.0, min(0.7 * diagonal / unit, 160.0))
-            length = unit * size
-            along = fitz.Point(math.cos(radians), -math.sin(radians)) * linear
-            down = fitz.Point(math.sin(radians), math.cos(radians)) * linear
-            center = fitz.Point(view.width / 2, view.height / 2) * derot
-            start = fitz.Point(center.x - along.x * length / 2 + down.x * size * 0.3,
-                               center.y - along.y * length / 2 + down.y * size * 0.3)
-            phi = -math.degrees(math.atan2(along.y, along.x))
-            page.set_rotation(0)
-            shape = page.new_shape()
-            shape.insert_text(start, text, fontname='hebo', fontsize=size, color=color, fill=color,
-                              fill_opacity=opacity, stroke_opacity=opacity, morph=(start, fitz.Matrix(phi)))
-            shape.commit()
-            page.set_rotation(rotation)
-            self.touch(i)
-
     def toc(self):
         try:
             return self.doc.get_toc(simple=True)
         except Exception:
             return []
 
-    def set_toc(self, entries):
-        self.checkpoint()
-        self.doc.set_toc(entries)
-
-    def add_bookmark(self, title, page_number):
-        toc = self.toc()
-        toc.append([1, title, page_number + 1])
-        self.set_toc(toc)
-
     def metadata(self):
         return dict(self.doc.metadata or {})
-
-    def set_metadata(self, **values):
-        meta = self.metadata()
-        meta.update(values)
-        self.checkpoint()
-        self.doc.set_metadata(meta)
-
-    def ocr_available(self):
-        try:
-            return bool(fitz.get_tessdata())
-        except Exception:
-            return False
-
-    def ocr(self, language='eng', progress=None):
-        out = fitz.open()
-        for i in range(self.page_count()):
-            pix = self.doc[i].get_pixmap(dpi=300)
-            ocr_page = fitz.open('pdf', pix.pdfocr_tobytes(language=language))
-            out.insert_pdf(ocr_page)
-            ocr_page.close()
-            if progress is not None:
-                progress(i + 1, self.page_count())
-        self.checkpoint()
-        self._swap(fitz.open('pdf', out.tobytes()))
-        out.close()
-
-    def optimize(self, path, dpi=130, quality=72):
-        try:
-            if hasattr(self.doc, 'rewrite_images'):
-                self.doc.rewrite_images(dpi_threshold=dpi + 20, dpi_target=dpi, quality=quality)
-        except Exception:
-            pass
-        data = self.doc.tobytes(garbage=4, deflate=True, deflate_images=True, deflate_fonts=True, clean=True)
-        Path(path).write_bytes(data)
-        return len(data)
-
-    def export_images(self, folder, dpi=150, fmt='png'):
-        folder = Path(folder)
-        stem = self.path.stem if self.path else 'page'
-        for i in range(self.page_count()):
-            self.doc[i].get_pixmap(dpi=dpi, alpha=False).save(str(folder / f'{stem}-{i + 1:03d}.{fmt}'))
-        return self.page_count()
-
-    def export_text(self, path):
-        parts = [self.doc[i].get_text('text', sort=True) for i in range(self.page_count())]
-        Path(path).write_text('\n\f\n'.join(parts), encoding='utf-8')
-
-    def export_docx(self, path):
-        from docx import Document
-        from docx.shared import Inches, Pt, RGBColor
-        document = Document()
-        for i in range(self.page_count()):
-            if i:
-                document.add_page_break()
-            blocks = sorted(self.blocks(i), key=lambda b: (round(b.rect.y0 / 4), b.rect.x0))
-            for block in blocks:
-                for paragraph in self.paragraphs(block):
-                    p = document.add_paragraph()
-                    p.alignment = {'center': 1, 'right': 2, 'justify': 3}.get(paragraph.align, 0)
-                    for text, style in paragraph.runs:
-                        run = p.add_run(text)
-                        run.bold = style.bold
-                        run.italic = style.italic
-                        run.font.size = Pt(max(6, min(style.size, 72)))
-                        run.font.color.rgb = RGBColor(*style.color)
-                        run.font.name = style.font.split('+')[-1].replace('-Bold', '').replace('-Italic', '').replace('MT', '')
-            for info in self.images(i):
-                try:
-                    pix = self.image_pixmap(info['xref'])
-                    if pix.alpha:
-                        pix = fitz.Pixmap(pix, 0)
-                    width = min(info['rect'].width / 72.0, 6.0)
-                    document.add_picture(io.BytesIO(pix.tobytes('png')), width=Inches(max(0.3, width)))
-                except Exception:
-                    continue
-        document.save(str(path))

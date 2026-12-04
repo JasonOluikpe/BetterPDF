@@ -263,7 +263,7 @@ class Sidebar(QFrame):
         pages = self.selected_pages()
         menu = QMenu(self)
         for label, name in (('Rotate Right', 'rotate-right'), ('Rotate Left', 'rotate-left'), (None, None),
-                            ('Duplicate', 'duplicate'), ('Insert Blank Page After', 'blank'), ('Extract Pages', 'extract'), (None, None),
+                            ('Duplicate', 'duplicate'), ('Insert Blank Page After', 'blank'), ('Split Document', 'split'), (None, None),
                             ('Delete', 'delete')):
             if label is None:
                 menu.addSeparator()

@@ -1,49 +1,24 @@
 from pathlib import Path
 from typing import Optional
 
-from PyQt5.QtCore import QPointF, QSettings, Qt, QTimer
-from PyQt5.QtGui import QCloseEvent, QColor, QImage, QKeySequence, QPainter, QResizeEvent
+from PyQt5.QtCore import QPointF, QSettings, QTimer
+from PyQt5.QtGui import QCloseEvent, QColor, QKeySequence, QResizeEvent
 from PyQt5.QtWidgets import (
-    QApplication, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLineEdit,
-    QMainWindow, QMessageBox, QShortcut, QVBoxLayout, QWidget,
+    QApplication, QFileDialog, QHBoxLayout, QLineEdit, QMainWindow, QMessageBox, QShortcut, QVBoxLayout, QWidget,
 )
 
 from src import animation as anim
-from src import convert
 from src.doc_area import DocArea
 from src.overlays import Prompt, SignaturePad
 from src.palette import Command, Palette
-from src.pdfdoc import PDFDocument, PDFError
+from src.pdfdoc import PDFDocument, PDFError, format_ranges, parse_ranges
 from src.status_bar import StatusBar
 from src.typography import start_font_scan
 from src.updater import UpdateChecker
 
 MAX_RECENT = 12
+PDF_FILTER = 'PDF Files (*.pdf)'
 IMAGE_FILTER = 'Images (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp)'
-
-
-class MetadataDialog(QDialog):
-    FIELDS = (('title', 'Title'), ('author', 'Author'), ('subject', 'Subject'), ('keywords', 'Keywords'))
-
-    def __init__(self, parent, values):
-        super().__init__(parent)
-        self.setWindowTitle('Document Properties')
-        self.setMinimumWidth(420)
-        form = QFormLayout()
-        self.edits = {}
-        for key, label in self.FIELDS:
-            edit = QLineEdit(values.get(key) or '')
-            self.edits[key] = edit
-            form.addRow(label, edit)
-        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        layout = QVBoxLayout(self)
-        layout.addLayout(form)
-        layout.addWidget(buttons)
-
-    def values(self):
-        return {key: edit.text() for key, edit in self.edits.items()}
 
 
 class MainWindow(QMainWindow):
@@ -106,9 +81,8 @@ class MainWindow(QMainWindow):
             ('Ctrl+=', lambda: self.zoom(1.15)), ('Ctrl++', lambda: self.zoom(1.15)), ('Ctrl+-', lambda: self.zoom(1 / 1.15)),
             ('Ctrl+0', self.fit_page), ('Ctrl+1', lambda: self.tabs.focus(0)), ('Ctrl+2', lambda: self.tabs.focus(1)),
             ('Ctrl+Shift+R', lambda: self.rotate(90)), ('Ctrl+Shift+L', lambda: self.rotate(-90)),
-            ('Ctrl+Shift+D', self.delete_current_pages), ('Ctrl+Shift+E', self.export_text),
-            ('Ctrl+Shift+I', self.insert_image_file), ('Ctrl+Shift+M', self.merge_files),
-            ('Ctrl+Alt+P', self.print_document), ('F11', self.toggle_fullscreen),
+            ('Ctrl+Shift+D', self.delete_current_pages),
+            ('Ctrl+Shift+I', self.insert_image_file), ('F11', self.toggle_fullscreen),
         )
         for sequence, slot in bindings:
             shortcut = QShortcut(QKeySequence(sequence), self)
@@ -148,8 +122,7 @@ class MainWindow(QMainWindow):
         if view is None:
             self.setWindowTitle('Better PDF')
             return
-        name = getattr(view.doc, 'suggested', None) or view.doc.name
-        self.setWindowTitle(f'{name}{" •" if view.doc.modified else ""} - Better PDF')
+        self.setWindowTitle(f'{view.doc.name}{" •" if view.doc.modified else ""} - Better PDF')
 
     def _recent(self):
         raw = self.settings.value('recent', [])
@@ -167,7 +140,7 @@ class MainWindow(QMainWindow):
 
     def open_dialog(self):
         start = self.settings.value('last_dir', str(Path.home()))
-        names, _f = QFileDialog.getOpenFileNames(self, 'Open', start, convert.OPEN_FILTER)
+        names, _f = QFileDialog.getOpenFileNames(self, 'Open', start, PDF_FILTER)
         for name in names:
             self.open_path(Path(name))
 
@@ -175,6 +148,9 @@ class MainWindow(QMainWindow):
         path = Path(path)
         if not path.is_file():
             self._warn(f'{path.name} could not be found')
+            return
+        if path.suffix.lower() != '.pdf':
+            self._warn(f'{path.name} is not a PDF')
             return
         existing = self.tabs.find_view(path)
         if existing is not None:
@@ -184,22 +160,8 @@ class MainWindow(QMainWindow):
             return
         self.settings.setValue('last_dir', str(path.parent))
         doc = PDFDocument()
-        suffix = path.suffix.lower()
         try:
-            if suffix == '.pdf':
-                doc.load(path, password)
-            else:
-                self._message(f'Converting {path.name}', 0)
-                QApplication.setOverrideCursor(Qt.WaitCursor)
-                QApplication.processEvents()
-                try:
-                    data = convert.to_pdf_bytes(path)
-                finally:
-                    QApplication.restoreOverrideCursor()
-                doc.load_bytes(data, None)
-                doc.suggested = path.stem + '.pdf'
-                doc.modified = True
-                self._message('', 0)
+            doc.load(path, password)
         except PDFError as error:
             if str(error) == 'password':
                 label = 'Wrong password, try again' if password else f'{path.name} is password protected'
@@ -207,12 +169,7 @@ class MainWindow(QMainWindow):
                 return
             self._warn(str(error))
             return
-        except convert.ConvertError as error:
-            self._message('', 0)
-            self._warn(f'Could not open {path.name}: {error}')
-            return
-        if suffix == '.pdf':
-            self._touch_recent(path)
+        self._touch_recent(path)
         self.tabs.open_view(doc)
 
     def _open_with_password(self, path, text):
@@ -248,8 +205,8 @@ class MainWindow(QMainWindow):
             return False
         view.canvas.commit_overlays()
         doc = view.doc
-        start = str(doc.path) if doc.path else str(Path(self.settings.value('last_dir', str(Path.home()))) / (getattr(doc, 'suggested', None) or 'Untitled.pdf'))
-        name, _f = QFileDialog.getSaveFileName(self, 'Save As', start, 'PDF Files (*.pdf)')
+        start = str(doc.path) if doc.path else str(Path(self.settings.value('last_dir', str(Path.home()))) / 'Untitled.pdf')
+        name, _f = QFileDialog.getSaveFileName(self, 'Save As', start, PDF_FILTER)
         if not name:
             return False
         if not name.lower().endswith('.pdf'):
@@ -259,7 +216,6 @@ class MainWindow(QMainWindow):
         except PDFError as error:
             self._warn(f'Could not save: {error}')
             return False
-        doc.suggested = None
         self._touch_recent(Path(name))
         self._saved(view, 'Saved')
         return True
@@ -273,7 +229,7 @@ class MainWindow(QMainWindow):
             return True
         box = QMessageBox(self)
         box.setWindowTitle('Better PDF')
-        box.setText(f'Save changes to {getattr(view.doc, "suggested", None) or view.doc.name}?')
+        box.setText(f'Save changes to {view.doc.name}?')
         box.setStandardButtons(QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel)
         box.setDefaultButton(QMessageBox.Save)
         result = box.exec_()
@@ -333,7 +289,7 @@ class MainWindow(QMainWindow):
     def dropEvent(self, event):
         for url in event.mimeData().urls():
             local = url.toLocalFile()
-            if local and convert.supported(local):
+            if local.lower().endswith('.pdf'):
                 self.open_path(Path(local))
 
     def resizeEvent(self, event: Optional[QResizeEvent]):
@@ -488,22 +444,46 @@ class MainWindow(QMainWindow):
         if index is not None:
             view.canvas.go_to(index)
 
-    def extract_pages(self, pages=None):
+    def split_document(self, pages=None):
         view = self.current()
         if view is None:
             return
-        pages = pages or self._target_pages()
-        stem = view.doc.path.stem if view.doc.path else 'extract'
-        name, _f = QFileDialog.getSaveFileName(self, 'Extract Pages', str(Path(self.settings.value('last_dir', str(Path.home()))) / f'{stem}-pages.pdf'), 'PDF Files (*.pdf)')
-        if not name:
+        view.canvas.commit_overlays()
+        count = view.doc.page_count()
+
+        def apply(text):
+            ranges = parse_ranges(text, count)
+            if ranges is None:
+                return False
+            QTimer.singleShot(0, lambda: self._split_into_folder(view, ranges))
+            return True
+
+        self.prompt.ask(f'Split into one file per page range (1 to {count})', apply, 'For example 1-3, 4-10',
+                        default=format_ranges(pages or []))
+
+    def _split_into_folder(self, view, ranges):
+        start = str(view.doc.path.parent) if view.doc.path else self.settings.value('last_dir', str(Path.home()))
+        folder = QFileDialog.getExistingDirectory(self, 'Save Split Files In', start)
+        if not folder:
             return
+        stem = view.doc.path.stem if view.doc.path else 'Untitled'
+        targets = [Path(folder) / (f'{stem}-page-{a + 1}.pdf' if a == b else f'{stem}-pages-{a + 1}-{b + 1}.pdf')
+                   for a, b in ranges]
+        existing = [target.name for target in targets if target.exists()]
+        if existing:
+            text = 'Replace these files?\n\n' + '\n'.join(existing[:10])
+            if len(existing) > 10:
+                text += f'\nand {len(existing) - 10} more'
+            answer = QMessageBox.question(self, 'Better PDF', text, QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            if answer != QMessageBox.Yes:
+                return
         try:
-            view.canvas.commit_overlays()
-            view.doc.extract(pages, name)
+            for (first, last), target in zip(ranges, targets):
+                view.doc.split_range(first, last, target)
         except Exception as error:
-            self._warn(f'Could not extract pages: {error}')
+            self._warn(f'Could not split the document: {error}')
             return
-        self._message(f'Saved {len(pages)} page{"s" if len(pages) != 1 else ""} to {Path(name).name}', 3000)
+        self._message(f'Saved {len(targets)} file{"s" if len(targets) != 1 else ""} to {Path(folder).name}', 3000)
 
     def _sidebar_action(self, name, pages):
         view = self.current()
@@ -520,42 +500,8 @@ class MainWindow(QMainWindow):
             self._structural(view, lambda: view.doc.delete_pages(pages))
         elif name == 'blank':
             self._structural(view, lambda: view.doc.insert_blank(pages[-1], like=pages[-1]))
-        elif name == 'extract':
-            self.extract_pages(pages)
-
-    def merge_files(self):
-        view = self.current()
-        if view is None:
-            return
-        names, _f = QFileDialog.getOpenFileNames(self, 'Combine Files', self.settings.value('last_dir', str(Path.home())), convert.OPEN_FILTER)
-        added = 0
-        for name in names:
-            try:
-                data = convert.to_pdf_bytes(name)
-                self._structural(view, lambda d=data: view.doc.merge(d))
-                added += 1
-            except (convert.ConvertError, PDFError) as error:
-                self._warn(f'Could not add {Path(name).name}: {error}')
-        if added:
-            view.canvas.go_to(view.doc.page_count() - 1)
-            self._message(f'Combined {added} file{"s" if added != 1 else ""}', 2500)
-
-    def insert_pages_from_file(self):
-        view = self.current()
-        if view is None:
-            return
-        name, _f = QFileDialog.getOpenFileName(self, 'Insert Pages From', self.settings.value('last_dir', str(Path.home())), convert.OPEN_FILTER)
-        if not name:
-            return
-        try:
-            data = convert.to_pdf_bytes(name)
-        except convert.ConvertError as error:
-            self._warn(str(error))
-            return
-        at = view.canvas.current_page + 1
-        result = self._structural(view, lambda: view.doc.merge(data, at=at))
-        if result is not None:
-            view.canvas.go_to(result[0])
+        elif name == 'split':
+            self.split_document(pages)
 
     def insert_image_file(self):
         view = self.current()
@@ -605,210 +551,6 @@ class MainWindow(QMainWindow):
             view.canvas.commit_overlays()
             view.canvas.apply_redactions()
 
-    def add_page_numbers(self):
-        view = self.current()
-        if view is None:
-            return
-
-        def apply(template):
-            choices = ['bottom-center', 'bottom-right', 'bottom-left', 'top-center', 'top-right', 'top-left']
-            position, ok = QInputDialog.getItem(self, 'Page Numbers', 'Position', choices, 0, False)
-            if not ok:
-                return True
-            view.canvas.commit_overlays()
-            self._structural(view, lambda: view.doc.add_page_numbers(template or '{n}', position))
-            return True
-
-        self.prompt.ask('Page number format ({n} is the page, {total} the count)', apply, 'Page {n} of {total}', default='{n}')
-
-    def add_watermark(self):
-        view = self.current()
-        if view is None:
-            return
-
-        def apply(text):
-            if not text.strip():
-                return False
-            view.canvas.commit_overlays()
-            self._structural(view, lambda: view.doc.add_watermark(text.strip()))
-            return True
-
-        self.prompt.ask('Watermark text', apply, 'CONFIDENTIAL')
-
-    def add_bookmark(self):
-        view = self.current()
-        if view is None:
-            return
-        page = view.canvas.current_page
-
-        def apply(text):
-            if not text.strip():
-                return False
-            view.doc.add_bookmark(text.strip(), page)
-            view.sidebar.refresh_outline()
-            view.show_sidebar_tab(1)
-            self._update_title()
-            return True
-
-        self.prompt.ask(f'Bookmark for page {page + 1}', apply, 'Title')
-
-    def edit_properties(self):
-        view = self.current()
-        if view is None:
-            return
-        dialog = MetadataDialog(self, view.doc.metadata())
-        if dialog.exec_() == QDialog.Accepted:
-            view.doc.set_metadata(**dialog.values())
-            self._update_title()
-
-    def set_password(self):
-        view = self.current()
-        if view is None:
-            return
-
-        def apply(text):
-            view.doc.checkpoint()
-            view.doc.password = text
-            self._update_title()
-            self._message('Password will be applied when you save' if text else 'Password removed. Save to apply', 3500)
-            return True
-
-        self.prompt.ask('Set a password (leave empty to remove protection)', apply, 'Password', password=True)
-
-    def run_ocr(self):
-        view = self.current()
-        if view is None:
-            return
-        if not view.doc.ocr_available():
-            self._warn('Text recognition needs Tesseract OCR installed on this computer.')
-            return
-        view.canvas.commit_overlays()
-
-        def progress(done, total):
-            self._message(f'Recognizing text {done} / {total}', 0)
-            QApplication.processEvents()
-
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
-            view.doc.ocr('eng', progress)
-        except Exception as error:
-            QApplication.restoreOverrideCursor()
-            self._message('', 0)
-            self._warn(f'Text recognition failed: {error}')
-            return
-        QApplication.restoreOverrideCursor()
-        view.canvas.structure_changed()
-        self._message('Text recognition finished', 3000)
-
-    def compress(self):
-        view = self.current()
-        if view is None:
-            return
-        view.canvas.commit_overlays()
-        stem = view.doc.path.stem if view.doc.path else 'document'
-        name, _f = QFileDialog.getSaveFileName(self, 'Save Compressed Copy', str(Path(self.settings.value('last_dir', str(Path.home()))) / f'{stem}-small.pdf'), 'PDF Files (*.pdf)')
-        if not name:
-            return
-        before = len(view.doc.to_bytes())
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
-            data = PDFDocument()
-            data.load_bytes(view.doc.to_bytes(), None)
-            after = data.optimize(name)
-            data.close()
-        except Exception as error:
-            QApplication.restoreOverrideCursor()
-            self._warn(f'Could not compress: {error}')
-            return
-        QApplication.restoreOverrideCursor()
-        saved = max(0, 100 - int(after * 100 / max(1, before)))
-        self._message(f'Saved {Path(name).name}, {saved}% smaller', 4000)
-
-    def export_images(self):
-        view = self.current()
-        if view is None:
-            return
-        folder = QFileDialog.getExistingDirectory(self, 'Export Pages As Images', self.settings.value('last_dir', str(Path.home())))
-        if not folder:
-            return
-        view.canvas.commit_overlays()
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
-            count = view.doc.export_images(folder)
-        except Exception as error:
-            QApplication.restoreOverrideCursor()
-            self._warn(f'Could not export: {error}')
-            return
-        QApplication.restoreOverrideCursor()
-        self._message(f'Exported {count} image{"s" if count != 1 else ""}', 3000)
-
-    def export_text(self):
-        view = self.current()
-        if view is None:
-            return
-        stem = view.doc.path.stem if view.doc.path else 'document'
-        name, _f = QFileDialog.getSaveFileName(self, 'Export Text', str(Path(self.settings.value('last_dir', str(Path.home()))) / f'{stem}.txt'), 'Text Files (*.txt)')
-        if name:
-            view.canvas.commit_overlays()
-            view.doc.export_text(name)
-            self._message(f'Exported {Path(name).name}', 3000)
-
-    def export_word(self):
-        view = self.current()
-        if view is None:
-            return
-        stem = view.doc.path.stem if view.doc.path else 'document'
-        name, _f = QFileDialog.getSaveFileName(self, 'Export To Word', str(Path(self.settings.value('last_dir', str(Path.home()))) / f'{stem}.docx'), 'Word Documents (*.docx)')
-        if not name:
-            return
-        view.canvas.commit_overlays()
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
-            view.doc.export_docx(name)
-        except Exception as error:
-            QApplication.restoreOverrideCursor()
-            self._warn(f'Could not export: {error}')
-            return
-        QApplication.restoreOverrideCursor()
-        self._message(f'Exported {Path(name).name}', 3000)
-
-    def print_document(self):
-        view = self.current()
-        if view is None:
-            return
-        try:
-            from PyQt5.QtPrintSupport import QPrintDialog, QPrinter
-        except ImportError:
-            self._warn('Printing is not available on this system')
-            return
-        view.canvas.commit_overlays()
-        printer = QPrinter(QPrinter.HighResolution)
-        dialog = QPrintDialog(printer, self)
-        dialog.setMinMax(1, view.doc.page_count())
-        if dialog.exec_() != QDialog.Accepted:
-            return
-        first, last = 0, view.doc.page_count() - 1
-        if printer.printRange() == QPrinter.PageRange:
-            first, last = max(0, printer.fromPage() - 1), min(last, printer.toPage() - 1)
-        painter = QPainter()
-        if not painter.begin(printer):
-            self._warn('Could not start printing')
-            return
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
-            for i in range(first, last + 1):
-                if i > first:
-                    printer.newPage()
-                pix = view.doc.pixmap(i, 300 / 72.0)
-                image = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888)
-                target = printer.pageRect()
-                scaled = image.scaled(target.width(), target.height(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
-                painter.drawImage((target.width() - scaled.width()) // 2, (target.height() - scaled.height()) // 2, scaled)
-        finally:
-            painter.end()
-            QApplication.restoreOverrideCursor()
-        self._message('Sent to printer', 2500)
-
     def _has_view(self):
         return self.current() is not None
 
@@ -820,8 +562,6 @@ class MainWindow(QMainWindow):
             Command('Save', self.save, 'Ctrl+S', 'File', has),
             Command('Save As', self.save_as, 'Ctrl+Shift+S', 'File', has),
             Command('Close', self.close_tab, 'Ctrl+W', 'File', has),
-            Command('Print', self.print_document, 'Ctrl+Alt+P', 'File', has),
-            Command('Document Properties', self.edit_properties, '', 'File', has),
             Command('Find', self.find, 'Ctrl+F', 'Edit', has),
             Command('Undo', self.undo, 'Ctrl+Z', 'Edit', has),
             Command('Redo', self.redo, 'Ctrl+Shift+Z', 'Edit', has),
@@ -841,7 +581,7 @@ class MainWindow(QMainWindow):
             Command('Arrow', lambda: self.set_tool('arrow'), 'A', 'Comment', has),
             Command('Redact', lambda: self.set_tool('redact'), 'X', 'Protect', has),
             Command('Apply Redactions', self.apply_redactions, 'Enter', 'Protect', has),
-            Command('Set Password', self.set_password, '', 'Protect', has),
+            Command('Split Document', self.split_document, '', 'Pages', has),
             Command('Crop Page', self.crop_page, 'C', 'Pages', has),
             Command('Reset Crop', self.reset_crop, '', 'Pages', has),
             Command('Rotate Right', lambda: self.rotate(90), 'Ctrl+Shift+R', 'Pages', has),
@@ -849,17 +589,6 @@ class MainWindow(QMainWindow):
             Command('Delete Pages', self.delete_current_pages, 'Ctrl+Shift+D', 'Pages', has),
             Command('Duplicate Pages', self.duplicate_current_pages, '', 'Pages', has),
             Command('Insert Blank Page', self.insert_blank, 'Ctrl+Shift+N', 'Pages', has),
-            Command('Insert Pages From File', self.insert_pages_from_file, '', 'Pages', has),
-            Command('Extract Pages', self.extract_pages, '', 'Pages', has),
-            Command('Combine Files', self.merge_files, 'Ctrl+Shift+M', 'Pages', has),
-            Command('Add Page Numbers', self.add_page_numbers, '', 'Pages', has),
-            Command('Add Watermark', self.add_watermark, '', 'Pages', has),
-            Command('Add Bookmark', self.add_bookmark, '', 'Pages', has),
-            Command('Recognize Text', self.run_ocr, '', 'Convert', has),
-            Command('Compress', self.compress, '', 'Convert', has),
-            Command('Export As Images', self.export_images, '', 'Convert', has),
-            Command('Export As Text', self.export_text, 'Ctrl+Shift+E', 'Convert', has),
-            Command('Export As Word', self.export_word, '', 'Convert', has),
             Command('Toggle Sidebar', self.toggle_sidebar, 'Ctrl+E', 'View', has),
             Command('Show Pages', lambda: self.show_sidebar_tab(0), '', 'View', has),
             Command('Show Bookmarks', lambda: self.show_sidebar_tab(1), '', 'View', has),
