@@ -5,10 +5,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+from src import remote_build
+
 
 APP_NAME = 'BetterPDF'
 EXECUTABLE_NAME = 'BetterPDF'
-VERSION = 'v1.0'
+VERSION = 'v1.1'
 
 MACOS = sys.platform == 'darwin'
 WINDOWS = sys.platform == 'win32'
@@ -22,6 +24,7 @@ WINDOWS_ICON = ROOT / 'assets' / 'logo.ico'
 THEME = ROOT / 'src' / 'theme.py'
 STYLE = ROOT / 'src' / 'style.qss'
 GENERATED = ROOT / 'src' / '_stylesheet.py'
+FLAGS = ('--mac', '--win', '--both', '--no-package', '--no-dmg')
 
 DATA_PACKAGES = ('pptx', 'reportlab', 'pymupdf')
 
@@ -116,16 +119,21 @@ def build_command(icon: Path | None = None) -> list[str]:
     command = [
         sys.executable, '-m', 'nuitka',
         '--enable-plugin=pyqt5',
+        '--nowarn-mnemonic=pyqt5',
         f'--output-dir={DIST}',
         '--include-data-dir=assets=assets',
         '--assume-yes-for-downloads',
     ]
     command += [f'--include-package-data={name}' for name in DATA_PACKAGES]
 
+    if '_bisect' not in sys.builtin_module_names:
+        command.append('--include-module=_bisect')
+
     if MACOS:
         command += [
             '--macos-create-app-bundle',
             '--disable-ccache',
+            '--noinclude-dlls=*libqpdf*',
             f'--output-filename={EXECUTABLE_NAME}',
             f'--macos-app-name={APP_NAME}',
             f'--macos-app-version={VERSION}',
@@ -167,11 +175,15 @@ def running_under_rosetta() -> bool:
     return result.stdout.strip() == '1'
 
 
-def main() -> None:
-    if not (MACOS or WINDOWS):
-        sys.exit('This build script supports macOS and Windows only.')
-    if importlib.util.find_spec('nuitka') is None:
-        sys.exit('Nuitka is not installed in this environment. Run:  pip install nuitka  and then run build.py again.')
+def parse_args(args: list[str], host: str) -> tuple[list[str], bool]:
+    unknown = [arg for arg in args if arg not in FLAGS]
+    if unknown:
+        sys.exit(f'Flag does not exist: {", ".join(unknown)}\nFlags: {" ".join(FLAGS)}')
+    targets = [name for name in ('mac', 'win') if {f'--{name}', '--both'} & set(args)]
+    return targets or [host], not ({'--no-package', '--no-dmg'} & set(args))
+
+
+def check_local() -> None:
     if MACOS:
         if running_under_rosetta():
             sys.exit(
@@ -189,9 +201,11 @@ def main() -> None:
             sys.exit(f'Logo not found: {LOGO}')
     elif not WINDOWS_ICON.is_file():
         sys.exit(f'Windows icon not found: {WINDOWS_ICON}')
+    if importlib.util.find_spec('nuitka') is None:
+        sys.exit('Nuitka is not installed in this environment. Run:  pip install -r requirements.txt  and then run build.py again.')
 
-    package = not ({'--no-package', '--no-dmg'} & set(sys.argv[1:]))
 
+def build_local(package: bool) -> None:
     shutil.rmtree(DIST, ignore_errors=True)
     CACHE.mkdir(exist_ok=True)
     TEMP.mkdir(exist_ok=True)
@@ -232,6 +246,28 @@ def main() -> None:
     finally:
         GENERATED.unlink(missing_ok=True)
         shutil.rmtree(TEMP, ignore_errors=True)
+
+
+def main() -> None:
+    host = 'mac' if MACOS else 'win'
+    targets, package = parse_args(sys.argv[1:], host)
+    if not (MACOS or WINDOWS):
+        sys.exit('This build script supports macOS and Windows only.')
+
+    local = host in targets
+    others = [target for target in targets if target != host]
+    if local:
+        check_local()
+    jobs = []
+    if others:
+        branch, sha = remote_build.preflight()
+        jobs = [remote_build.start(target, package, branch, sha) for target in others]
+
+    if local:
+        build_local(package)
+
+    for job in jobs:
+        print(f'\nDone: {remote_build.finish(job, DIST)}')
 
 
 if __name__ == '__main__':

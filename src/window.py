@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Optional
 
-from PyQt5.QtCore import QPointF, QSettings, Qt
+from PyQt5.QtCore import QPointF, QSettings, Qt, QTimer
 from PyQt5.QtGui import QCloseEvent, QColor, QImage, QKeySequence, QPainter, QResizeEvent
 from PyQt5.QtWidgets import (
     QApplication, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLineEdit,
@@ -16,6 +16,7 @@ from src.palette import Command, Palette
 from src.pdfdoc import PDFDocument, PDFError
 from src.status_bar import StatusBar
 from src.typography import start_font_scan
+from src.updater import UpdateChecker
 
 MAX_RECENT = 12
 IMAGE_FILTER = 'Images (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp)'
@@ -61,12 +62,16 @@ class MainWindow(QMainWindow):
         self.signature_pad.hide()
         self.palette_box = Palette(self)
         self._dark_pages = False
+        self.close_confirmed = False
         self._build_ui()
         self._connect_signals()
         self._install_shortcuts()
         self._configure_palette()
         self._update_title()
         start_font_scan()
+        self.updater = UpdateChecker(self)
+        self.updater.statusChanged.connect(self.status.show_message)
+        QTimer.singleShot(300, self.updater.start)
 
     def _build_ui(self):
         window = QWidget()
@@ -291,12 +296,32 @@ class MainWindow(QMainWindow):
         self._update_title()
         self._update_status()
 
-    def closeEvent(self, event: Optional[QCloseEvent]):
+    def prepare_to_quit(self):
         for view in list(self.tabs.views):
             view.canvas.commit_overlays()
             if not self._confirm_discard(view):
-                event.ignore()
-                return
+                return False
+        return True
+
+    def remember_open_files(self):
+        paths = [str(view.doc.path) for view in self.tabs.views if view.doc.path]
+        self.settings.setValue('reopen_after_update', paths)
+        self.settings.sync()
+
+    def reopen_after_update(self):
+        raw = self.settings.value('reopen_after_update', [])
+        self.settings.remove('reopen_after_update')
+        if isinstance(raw, str):
+            raw = [raw]
+        for name in raw or []:
+            if Path(name).is_file():
+                self.open_path(Path(name))
+
+    def closeEvent(self, event: Optional[QCloseEvent]):
+        if not self.close_confirmed and not self.prepare_to_quit():
+            event.ignore()
+            return
+        self.updater.stop()
         for view in self.tabs.views:
             view.doc.close()
         super().closeEvent(event)

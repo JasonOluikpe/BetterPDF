@@ -1,0 +1,41 @@
+name: Build
+run-name: Build ${{ inputs.target }} ${{ inputs.request }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        options: [mac, win]
+        required: true
+      package:
+        type: boolean
+        default: true
+      sha:
+        type: string
+      request:
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ inputs.target == 'mac' && 'macos-latest' || 'windows-latest' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - run: python -m pip install -r requirements.txt
+      - run: python build.py --${{ inputs.target }} ${{ !inputs.package && '--no-package' || '' }}
+      - if: inputs.target == 'mac' && !inputs.package
+        run: ditto -c -k --keepParent dist/BetterPDF.app dist/BetterPDF-app.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BetterPDF-${{ inputs.target }}
+          path: ${{ inputs.target == 'mac' && (inputs.package && 'dist/*.dmg' || 'dist/BetterPDF-app.zip') || (inputs.package && 'dist/*.zip' || 'dist/BetterPDF') }}
+          include-hidden-files: true
+          if-no-files-found: error
